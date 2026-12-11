@@ -1,0 +1,9 @@
+{
+  "date": "2027-03-01",
+  "stage": "grid",
+  "entries": [
+    {"driver": "replace-with-f1db-driver-id-1", "team": "replace-with-f1db-constructor-id-1", "grid": 1},
+    {"driver": "replace-with-f1db-driver-id-2", "team": "replace-with-f1db-constructor-id-1", "grid": 2},
+    {"driver": "replace-with-f1db-driver-id-3", "team": "replace-with-f1db-constructor-id-2", "grid": 3}
+  ]
+}
