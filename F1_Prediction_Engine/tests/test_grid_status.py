@@ -2,6 +2,7 @@
 from dataclasses import asdict,replace
 from pathlib import Path
 import json
+import os
 
 import numpy as np
 import pytest
@@ -73,7 +74,11 @@ def test_legacy_numbered_requests_and_result_shape_are_unchanged():
 @pytest.fixture(scope='module')
 def pinned_history():
     engine=Path(__file__).resolve().parents[1]
-    db,provenance=read_source(engine.parent,engine/'cache',version='v2026.23.0')
+    configured=os.getenv('F1_TEST_DATA')
+    data_root=Path(configured).expanduser().resolve() if configured else engine.parent
+    if not configured and not (data_root/'MANIFESTS'/'F1-SRC-008.json').is_file():
+        pytest.skip('Set F1_TEST_DATA to your verified local F1DB data root')
+    db,provenance=read_source(data_root,engine/'cache',version='v2026.23.0')
     assert provenance['version']=='v2026.23.0'
     return load_races(db),provenance
 

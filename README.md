@@ -10,3 +10,4 @@ This is a private development repository. The local data-acquisition workspace i
 
 Forecasts are research outputs, not calibrated live odds. Historical replays use a retrospective source snapshot and do not certify what was published at each historical cutoff.
 
+For archive-backed tests in a source-only clone or worktree, set `F1_TEST_DATA` to the verified local acquisition folder. Without it, the archive-backed engine tests skip when there is no sibling manifest; the synthetic tests still run.
