@@ -6,6 +6,7 @@ from app.components.widgets import label,button
 from app.services.windows import register_association
 
 GROUPS=[('General',[('startup_windows','Launch at system startup'),('startup_behavior','Startup behaviour'),('restore_session','Restore previous session'),('tray','Minimize to system tray'),('close_behavior','Close button behaviour'),('single_instance','Single-instance mode (next launch)'),('project_location','Default project location'),('default_format','Default file format'),('recent_limit','Recent file history limit'),('confirmations','Confirmation dialogs'),('autosave','Autosave recovery snapshot'),('autosave_interval','Autosave interval (minutes)'),('unsaved_warning','Unsaved changes warning')]),('Appearance',[('theme','Theme'),('accent','Accent colour'),('scale','UI scaling (%) — font and spacing'),('font_family','Font family'),('font_size','Font size (pt)'),('density','Interface density'),('icon_size','Icon size'),('icon_style','Icon style'),('animations','Workspace fade animation'),('transparency','Window transparency'),('opacity','Opacity (%)'),('background_effects','Background effects (not implemented)'),('native_title_bar','Native title bar (custom not implemented)')]),('Engine and data',[('data_root','Data root'),('engine_root','Standalone engine directory'),('engine_python','Engine Python executable (optional)'),('source_version','F1DB version (blank = unique verified release)'),('samples','Simulation samples'),('seed','Simulation seed')])]
+GROUPS.append(('Driver Intelligence', [('driver_form_path', '2026 Form JSON (optional)')]))
 class SettingsPage(QWidget):
     def __init__(self,window):
         super().__init__();self.window=window;self.fields={};self.palette=dict(window.settings['custom_palette']);outer=QVBoxLayout(self);outer.addWidget(label('System Configuration','heading'));outer.addWidget(label('Preferences are local to this Windows user. Apply changes explicitly.'))
@@ -21,7 +22,7 @@ class SettingsPage(QWidget):
                 else:w=QLineEdit(value)
                 self.fields[key]=w
                 if key in ('background_effects','native_title_bar') or (key=='startup_windows' and sys.platform!='win32'):w.setEnabled(False)
-                if key in ('project_location','data_root','engine_root','engine_python','accent'):
+                if key in ('project_location','data_root','engine_root','engine_python','driver_form_path','accent'):
                     row=QWidget();r=QHBoxLayout(row);r.setContentsMargins(0,0,0,0);r.addWidget(w);r.addWidget(button('Choose…',lambda k=key:self.choose(k)));form.addRow(name,row)
                 else:form.addRow(name,w)
         group=QGroupBox('Custom theme palette');form=QFormLayout(group);layout.addWidget(group);self.colors={}
@@ -33,6 +34,7 @@ class SettingsPage(QWidget):
     def choose(self,key):
         w=self.fields[key]
         if key=='accent':c=QColorDialog.getColor(QColor(w.text()),self);v=c.name() if c.isValid() else ''
+        elif key=='driver_form_path':v=QFileDialog.getOpenFileName(self,'2026 Driver Form',w.text(),'JSON (*.json)')[0]
         elif key=='engine_python':v=QFileDialog.getOpenFileName(self,'Engine Python',w.text())[0]
         else:v=QFileDialog.getExistingDirectory(self,'Select folder',w.text())
         if v:w.setText(v)

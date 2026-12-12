@@ -12,5 +12,9 @@ def main():
     except Exception as e:QMessageBox.warning(None,'Settings recovery','Using defaults: '+str(e));s=normalize({})
     lock=QLockFile(str(state/'instance.lock'))
     if s['single_instance'] and not lock.tryLock(0):QMessageBox.information(None,'F1 Intelligence','An application instance is already using this profile.');return 1
-    w=MainWindow(s,state,args.project);w.show();return app.exec()
+    w=MainWindow(s,state,args.project)
+    if not args.project:
+        w.show_home()
+    w.show()
+    return app.exec()
 if __name__=='__main__':raise SystemExit(main())

@@ -55,13 +55,17 @@ def test_request_roundtrip_and_roster_toggle_preserve_assignments(window):
     assert window.predictions.request()==req
     window.predictions.entries.item(2,2).setText('PL')
     assert window.predictions.request()==req
-    window.predictions.stage.setCurrentText('roster')
+    stage=window.predictions.stage
+    stage.setCurrentIndex(stage.findData('roster'))
     assert window.predictions.request()=={**req,'stage':'roster'}
-    window.predictions.stage.setCurrentText('grid')
+    stage.setCurrentIndex(stage.findData('grid'))
     assert window.predictions.request()==req
     window.predictions.entries.item(2,2).setText('Unknown')
     with pytest.raises(ValueError,match='unknown'):window.predictions.request()
-    window.predictions.stage.setCurrentText('roster')
+    assert not window.predictions.run_button.isEnabled()
+    assert 'unknown positions' in window.predictions.request_feedback.text()
+    stage.setCurrentIndex(stage.findData('roster'))
+    assert window.predictions.run_button.isEnabled()
     assert window.predictions.request()['entries'][2]=={'driver':'pit','team':'team','grid':None}
 
 
@@ -70,7 +74,7 @@ def test_history_preserves_numbered_gaps_and_distinguishes_unknown(window):
           'results':[], 'grids':[[1,'one','team',1,'1'],[1,'three','team',3,'3'],[1,'pit','team',None,'PL']]}
     page=window.pages['Historical Explorer'];page.set_data(parse_report(data,'history'))
     page.results.selectRow(0);page.use_grid()
-    assert window.predictions.request()==request()
+    assert window.predictions.request()==dict(request(),event_id=1)
     data=deepcopy(data);data['grids'][2][4]=None
     page.set_data(data);page.results.selectRow(0);page.use_grid()
     req=window.predictions.request()

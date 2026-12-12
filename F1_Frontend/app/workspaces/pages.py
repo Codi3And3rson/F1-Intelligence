@@ -1,8 +1,14 @@
 import json
 from datetime import date
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QComboBox,QSpinBox,QTableWidgetItem,QPlainTextEdit,QSplitter,QFileDialog,QMessageBox,QHeaderView,QAbstractItemView,QTabWidget,QTableView)
-from app.components.widgets import page,label,table,fill,button,text_area
+from PySide6.QtCore import Qt, QSignalBlocker, Signal
+from PySide6.QtWidgets import (
+    QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLineEdit,
+    QMessageBox, QProgressBar, QScrollArea, QSpinBox, QSplitter, QTabWidget,
+    QTableView, QTableWidgetItem, QVBoxLayout, QWidget,
+)
+from app.components.widgets import label, table, fill, button, text_area
+from app.components.comparison import Comparison
+from app.components.driver_form import DriverForm
 from app.components.distribution import PositionDistribution
 from app.components.pagination import PaginatedTableModel
 from app.components.event_details import EventDetails
@@ -17,37 +23,143 @@ class Overview(QWidget):
 
 class Predictions(QWidget):
     def __init__(self,w):
-        super().__init__();self.window=w;l=QVBoxLayout(self);l.addWidget(label('Prediction Centre','heading'));l.addWidget(label('Supply verified entrant IDs and the prediction cutoff. Ranking distributions are uncalibrated; not a physical race simulation.'))
-        r=QHBoxLayout();r.addWidget(label('Race date'));self.date=QLineEdit('');self.date.setPlaceholderText('YYYY-MM-DD');r.addWidget(self.date);r.addWidget(label('Forecast stage'));self.stage=QComboBox();self.stage.addItems(['grid','roster']);r.addWidget(self.stage);l.addLayout(r)
-        self.stage.setToolTip('Grid uses known numbered slots; Pit lane receives no numbered-grid adjustment. Roster ignores all grid assignments.')
+        super().__init__();self.window=w
+        l=QVBoxLayout(self)
+        l.addWidget(label('Prediction Centre','heading'))
+        actions=QHBoxLayout()
+        self.edit_button=button('Hide request',self.toggle_editor)
+        actions.addWidget(self.edit_button)
+        actions.addStretch()
+        self.export_button=button('Export report',lambda:w.export_report('forecast'))
+        self.export_button.setEnabled(False)
+        actions.addWidget(self.export_button)
+        self.run_button=button('Run forecast',lambda:w.start_task('forecast'))
+        self.run_button.setProperty('primary',True)
+        actions.addWidget(self.run_button)
+        l.addLayout(actions)
+
+        self.editor=QWidget()
+        editor_layout=QVBoxLayout(self.editor)
+        editor_layout.setContentsMargins(0,0,0,0)
+        l.addWidget(self.editor,1)
+        r=QHBoxLayout()
+        r.addWidget(label('Race date'))
+        self.date=QLineEdit('')
+        self.date.setAccessibleName('Race date')
+        self.date.setPlaceholderText('YYYY-MM-DD')
+        self.date.setMaximumWidth(150)
+        r.addWidget(self.date)
+        r.addWidget(label('Forecast stage'))
+        self.stage=QComboBox()
+        self.stage.setAccessibleName('Forecast stage')
+        self.stage.addItem('Starting grid','grid')
+        self.stage.addItem('Entrant roster','roster')
+        r.addWidget(self.stage)
+        r.addStretch()
+        editor_layout.addLayout(r)
+        self.stage_help=label('')
+        editor_layout.addWidget(self.stage_help)
         self.entries=table(['Driver ID','Constructor ID','Grid / Pit lane / Unknown']);self.entries.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked|QAbstractItemView.EditTrigger.EditKeyPressed|QAbstractItemView.EditTrigger.AnyKeyPressed);self.entries.setSortingEnabled(False);self.entries.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.entries.setRowCount(3);self.entries.setMinimumHeight(130);l.addWidget(self.entries,1)
-        r=QHBoxLayout();r.addWidget(button('Add entrant',self.add));r.addWidget(button('Remove selected',self.remove));r.addWidget(button('Load request JSON',self.load));r.addWidget(button('Run forecast',lambda:w.start_task('forecast')));r.addWidget(button('Export report',lambda:w.export_report('forecast')));l.addLayout(r)
-        self.report_tabs=QTabWidget();l.addWidget(self.report_tabs,2)
+        self.entries.setRowCount(3);self.entries.setMinimumHeight(100);editor_layout.addWidget(self.entries)
+        r=QHBoxLayout();r.addWidget(button('Add entrant',self.add));r.addWidget(button('Remove selected',self.remove));r.addStretch();r.addWidget(button('Load request JSON',self.load));editor_layout.addLayout(r)
+        self.request_feedback=label('')
+        editor_layout.addWidget(self.request_feedback)
+        self.details=label('No forecast available.','subheading')
+        l.addWidget(self.details)
+        self.report_tabs=QTabWidget();l.addWidget(self.report_tabs,1)
         summary=QWidget();summary_layout=QVBoxLayout(summary);summary_layout.setContentsMargins(0,0,0,0)
         self.results=table(['Driver','Constructor','Win %','Podium %','Expected rank','Retirement indicator %']);summary_layout.addWidget(self.results,2)
         for column,width in enumerate((180,140,85,85,110,190)):self.results.setColumnWidth(column,width)
         self.results.sortItems(4,Qt.SortOrder.AscendingOrder)
         self.report_tabs.addTab(summary,'Summary')
+        self.event_id = None
+        self.date.textChanged.connect(self.clear_event_id)
+        self.comparison = Comparison(w)
+        self.report_tabs.addTab(self.comparison, 'Comparison')
         distribution=QWidget();distribution_layout=QVBoxLayout(distribution)
         distribution_layout.addWidget(label('Position probability (%) · Brighter cells indicate higher probability. Hover a cell for its precise value.'))
         self.distribution=PositionDistribution();distribution_layout.addWidget(self.distribution)
         distribution_layout.addWidget(label('Rows and columns each sum to 100% before rounding. Positions follow source classification order, including nonfinishers.'))
         self.report_tabs.addTab(distribution,'Position probabilities')
         chart_page=QWidget();chart_layout=QVBoxLayout(chart_page)
-        try:
-            import pyqtgraph as pg
-            self.chart=pg.PlotWidget();self.chart.setBackground('#10151E');self.chart.setLabel('left','Win probability',units='%');self.chart.setYRange(0,100);self.chart.setMinimumHeight(150);chart_layout.addWidget(self.chart,1)
-        except ImportError:self.chart=None;chart_layout.addWidget(label('PyQtGraph unavailable; table remains usable.'))
         self.chart_key=label('No forecast available.');chart_layout.addWidget(self.chart_key)
+        chart_scroll=QScrollArea()
+        chart_scroll.setWidgetResizable(True)
+        chart_content=QWidget()
+        self.chart_rows=QVBoxLayout(chart_content)
+        self.chart_rows.addStretch()
+        chart_scroll.setWidget(chart_content)
+        chart_layout.addWidget(chart_scroll,1)
         self.report_tabs.addTab(chart_page,'Win probabilities')
-        self.report_details=text_area();self.report_tabs.addTab(self.report_details,'Source and limitations')
-        self.details=label('No forecast available.');l.addWidget(self.details)
-        self.date.textChanged.connect(w.mark_dirty);self.stage.currentTextChanged.connect(w.mark_dirty);self.entries.itemChanged.connect(w.mark_dirty)
-    def add(self):self.entries.insertRow(self.entries.rowCount());self.window.mark_dirty()
+        source_page=QWidget()
+        source_layout=QVBoxLayout(source_page)
+        self.report_details=text_area()
+        source_layout.addWidget(self.report_details)
+        self.raw_source=text_area()
+        self.raw_source.hide()
+        source_layout.addWidget(self.raw_source)
+        self.raw_button=button('Show source JSON',self.toggle_raw_source)
+        self.raw_button.setEnabled(False)
+        source_layout.addWidget(self.raw_button,alignment=Qt.AlignmentFlag.AlignLeft)
+        self.report_tabs.addTab(source_page,'Source and limitations')
+        for signal in (self.date.textChanged,self.stage.currentIndexChanged,self.entries.itemChanged):
+            signal.connect(self.request_changed)
+        self.set_editor_visible(True)
+        self.update_request_feedback()
+
+    def set_editor_visible(self,visible):
+        self.editor.setVisible(visible)
+        self.details.setVisible(not visible)
+        self.report_tabs.setVisible(not visible)
+        if visible:
+            self.edit_button.setText('View report' if self.export_button.isEnabled() else 'Hide request')
+        else:
+            self.edit_button.setText('Edit request')
+
+    def toggle_editor(self):
+        self.set_editor_visible(self.editor.isHidden())
+
+    def toggle_raw_source(self):
+        visible=self.raw_source.isHidden()
+        self.raw_source.setVisible(visible)
+        self.raw_button.setText('Hide source JSON' if visible else 'Show source JSON')
+
+    def update_request_feedback(self):
+        roster=self.stage.currentData()=='roster'
+        self.stage_help.setText('Uses entrant IDs and ignores starting positions.' if roster else
+                                'Assign each entrant a numbered slot or Pit lane. Use Entrant roster if a slot is unknown.')
+        try:
+            race_date=self.date.text().strip()
+            try:
+                canonical_date=date.fromisoformat(race_date).isoformat()
+            except ValueError:
+                canonical_date=None
+            if canonical_date!=race_date:
+                raise ValueError('Enter a race date in YYYY-MM-DD format')
+            self.request()
+        except ValueError as error:
+            self.request_feedback.setText(str(error))
+        else:
+            self.request_feedback.clear()
+        self.request_feedback.setVisible(bool(self.request_feedback.text()))
+        self.sync_run_button()
+
+    def sync_run_button(self):
+        self.run_button.setEnabled(not self.request_feedback.text() and self.window.process is None)
+
+    def request_changed(self,*_):
+        self.window.mark_dirty()
+        self.update_request_feedback()
+
+    def add(self):
+        self.entries.insertRow(self.entries.rowCount())
+        self.request_changed()
     def remove(self):
         for r in sorted({i.row() for i in self.entries.selectedIndexes()},reverse=True):self.entries.removeRow(r)
-        self.window.mark_dirty()
+        self.request_changed()
+    def clear_event_id(self, *_):
+        self.event_id = None
+
     def request(self,strict=True):
         rows=[]
         for i in range(self.entries.rowCount()):
@@ -61,37 +173,96 @@ class Predictions(QWidget):
             entry={'driver':vals[0],'team':vals[1],'grid':g}
             if status:entry['grid_status']=status
             rows.append(entry)
-        obj={'date':self.date.text().strip(),'stage':self.stage.currentText(),'entries':rows}
+        obj={'date':self.date.text().strip(),'stage':self.stage.currentData(),'entries':rows}
+        if self.event_id is not None:
+            obj['event_id'] = self.event_id
         return validate_request(obj) if strict else obj
-    def set_request(self,obj):
-        self.date.setText(str(obj.get('date','')));self.stage.setCurrentText(obj.get('stage','grid'));rows=obj.get('entries',[]);self.entries.setRowCount(max(3,len(rows)))
-        for i in range(self.entries.rowCount()):
-            e=rows[i] if i<len(rows) else {};g=e.get('grid');
-            grid_text='Pit lane' if e.get('grid_status')=='pit_lane' else ('Unknown' if e and g is None else ('' if g is None else str(g)))
-            for j,v in enumerate([e.get('driver',''),e.get('team',''),grid_text]):self.entries.setItem(i,j,QTableWidgetItem(str(v)))
+    def set_request(self,obj,show_editor=True):
+        self.set_editor_visible(show_editor)
+        event_id = obj.get('event_id')
+        self.event_id = event_id if type(event_id) is int and event_id > 0 else None
+        rows=obj.get('entries',[])
+        with QSignalBlocker(self.date),QSignalBlocker(self.stage),QSignalBlocker(self.entries):
+            self.date.setText(str(obj.get('date','')))
+            self.stage.setCurrentIndex(max(0,self.stage.findData(obj.get('stage','grid'))))
+            self.entries.setRowCount(max(3,len(rows)))
+            for i in range(self.entries.rowCount()):
+                entry=rows[i] if i<len(rows) else {}
+                grid=entry.get('grid')
+                if entry.get('grid_status')=='pit_lane':
+                    grid_text='Pit lane'
+                elif grid is None:
+                    grid_text='Unknown' if entry else ''
+                else:
+                    grid_text=str(grid)
+                for j,value in enumerate((entry.get('driver',''),entry.get('team',''),grid_text)):
+                    self.entries.setItem(i,j,QTableWidgetItem(str(value)))
+        self.request_changed()
     def load(self):
         p=QFileDialog.getOpenFileName(self,'Open request','','JSON (*.json)')[0]
         if p:
             try:self.set_request(validate_request(read_json(p)))
             except Exception as e:QMessageBox.warning(self,'Request',str(e))
     def show_report(self,obj):
+        self.comparison.set_report(obj)
         rows=obj['results'];fill(self.results,[[r['driver'],r['team'],round(100*r['win'],3),round(100*r['podium'],3),round(r['expected_position'],3),round(100*r['separate_retirement_indicator_probability'],3)] for r in rows])
         self.distribution.show_results(rows)
         request=obj.get('request',{});source=obj.get('source',{})
-        self.details.setText(f"Forecast {request.get('date','unspecified')} · {obj.get('stage',request.get('stage','unspecified'))} stage · trained through {obj.get('training_through')} · {obj.get('samples')} samples. Uncalibrated probabilities.")
-        notes=[self.details.text(),source.get('attribution',''),obj.get('validation_scope',''),obj.get('retirement_note',''),*obj.get('limitations',[])]
-        self.report_details.setPlainText('\n\n'.join(str(note) for note in notes if note)+'\n\nSource provenance\n'+json.dumps(source,indent=2))
-        if self.chart is not None:
-            import pyqtgraph as pg
-            abbreviations=[r['driver'].split('-')[-1][:3].upper() for r in rows]
-            names=[name if abbreviations.count(name)==1 else f'{name}{i+1}' for i,name in enumerate(abbreviations)]
-            self.chart.clear();self.chart.addItem(pg.BarGraphItem(x=list(range(len(rows))),height=[100*r['win'] for r in rows],width=.7,brush=self.window.settings['accent']));self.chart.getAxis('bottom').setTicks([list(enumerate(names))])
-            self.chart_key.setText('Driver IDs abbreviated; bars follow expected-rank order. Hover this key for full IDs.')
-            self.chart_key.setToolTip('\n'.join(f"{name}: {row['driver']}" for name,row in zip(names,rows)))
+        stage=obj.get('stage',request.get('stage'))
+        stage_name={'grid':'Starting grid','roster':'Entrant roster'}.get(stage,'Stage unspecified')
+        self.details.setText(f"{request.get('date','Date unspecified')} · {stage_name} · trained through {obj.get('training_through')} · {obj.get('samples'):,} samples · Uncalibrated")
+        notes=[source.get('attribution',''),obj.get('validation_scope',''),obj.get('retirement_note',''),*obj.get('limitations',[])]
+        fields={'source_id':'Source ID','version':'Release','license':'License','url':'Source URL',
+                'published_at_utc':'Published (UTC)','retrieved_at_utc':'Retrieved (UTC)'}
+        provenance='\n'.join(f'{title} — {source[key]}' for key,title in fields.items() if source.get(key))
+        self.report_details.setPlainText('\n\n'.join(str(note) for note in [*notes,provenance] if note))
+        self.raw_source.setPlainText(json.dumps(source,indent=2))
+        self.raw_button.setEnabled(True)
+        self.export_button.setEnabled(True)
+        self.clear_chart()
+        self.chart_key.setText('Win probability · bars use a 0–100% scale')
+        for row in sorted(rows,key=lambda row:row['win'],reverse=True):
+            driver=row['driver']
+            probability=row['win']*100
+            chart_row=QWidget()
+            chart_layout=QHBoxLayout(chart_row)
+            chart_layout.setContentsMargins(0,0,0,0)
+            name=label(driver.replace('-',' ').title())
+            name.setMinimumWidth(180)
+            name.setToolTip(f"{driver} · {row['team']}")
+            chart_layout.addWidget(name)
+            bar=QProgressBar()
+            bar.setRange(0,100_000)
+            bar.setValue(round(probability*1000))
+            bar.setTextVisible(False)
+            bar.setAccessibleName(f'{name.text()} win probability')
+            bar.setToolTip(f'{probability:.8g}%')
+            chart_layout.addWidget(bar,1)
+            value=label(f'{probability:.2f}%' if not 0<probability<.01 else '<0.01%')
+            value.setMinimumWidth(65)
+            value.setAlignment(Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter)
+            chart_layout.addWidget(value)
+            self.chart_rows.insertWidget(self.chart_rows.count()-1,chart_row)
+        self.report_tabs.setCurrentIndex(0)
+        draft=self.request(False)
+        self.set_editor_visible(bool(draft['entries']) and request!=draft)
+
+    def clear_chart(self):
+        while self.chart_rows.count()>1:
+            item=self.chart_rows.takeAt(0)
+            item.widget().hide()
+            item.widget().deleteLater()
+
     def clear_report(self,message='No forecast available.'):
-        self.results.setRowCount(0);self.distribution.clear_report();self.report_details.clear();self.details.setText(message);self.chart_key.setText(message);self.chart_key.setToolTip('')
-        if self.chart is not None:
-            self.chart.clear();self.chart.getAxis('bottom').setTicks([])
+        self.comparison.set_report(None)
+        self.results.setRowCount(0);self.distribution.clear_report();self.report_details.clear();self.details.setText(message);self.chart_key.setText(message)
+        self.clear_chart()
+        self.raw_source.clear()
+        if not self.raw_source.isHidden():
+            self.toggle_raw_source()
+        self.raw_button.setEnabled(False)
+        self.export_button.setEnabled(False)
+        self.set_editor_visible(True)
 
 class Laboratory(QWidget):
     def __init__(self,w):
@@ -104,10 +275,20 @@ class Laboratory(QWidget):
         fill(self.results,[[k,*[round(v[m],5) for m in ('winner_log_loss','winner_brier','ranked_probability_score','rank_mae')],round(100*v['top_pick_correct'],2)] for k,v in d['summary'].items()]);self.note.setText(f"{d.get('evaluated')} evaluated races · {d.get('from_year','unspecified')}–{d.get('to_year','unspecified')} · {d.get('stage','unspecified')} stage. {d.get('validation_scope','')}")
 
 class Historical(QWidget):
+    history_loaded = Signal(object)
+
     def __init__(self,w,mode):
         super().__init__()
         self.window=w;self.mode=mode;self.data=None
         l=QVBoxLayout(self);l.addWidget(label(mode,'heading'))
+        if mode == 'Driver Intelligence':
+            self.views = QTabWidget()
+            l.addWidget(self.views, 1)
+            records = QWidget()
+            self.views.addTab(records, 'Historical records')
+            self.form = DriverForm(lambda: w.settings['driver_form_path'])
+            self.views.addTab(self.form, '2026 Form')
+            l = QVBoxLayout(records)
         l.addWidget(label('Read-only F1DB source records. Source IDs are preserved; no causal attribution is implied.'))
         filters=QHBoxLayout()
         self.year=QComboBox();self.year.addItem('All seasons')
@@ -130,6 +311,10 @@ class Historical(QWidget):
         self.results.setSortingEnabled(True)
         if mode=='Historical Explorer':
             self.event_details=EventDetails()
+            self.create_forecast=button('Create forecast',self.use_grid)
+            self.create_forecast.setProperty('primary',True)
+            self.create_forecast.setEnabled(False)
+            self.event_details.event_header.addWidget(self.create_forecast)
             self.history_splitter=QSplitter(Qt.Orientation.Vertical)
             self.history_splitter.addWidget(self.results);self.history_splitter.addWidget(self.event_details)
             self.history_splitter.setSizes([220,420]);l.addWidget(self.history_splitter,1)
@@ -152,7 +337,6 @@ class Historical(QWidget):
         self.model.page_changed.connect(self.update_pagination)
         self.year.currentTextChanged.connect(self.refresh);self.search.textChanged.connect(self.refresh)
         self.update_pagination()
-        if mode=='Historical Explorer':l.addWidget(button('Use selected historical starting grid as retrospective request',self.use_grid))
 
     def update_pagination(self):
         total=self.model.total_rows;page=self.model.current_page
@@ -166,7 +350,9 @@ class Historical(QWidget):
 
     def set_data(self,d):
         self.data=d;current=self.year.currentText();self.year.blockSignals(True)
-        if self.mode=='Historical Explorer':self.event_details.set_metadata(d.get('event_metadata'))
+        if self.mode=='Historical Explorer':
+            self.event_details.set_metadata(d.get('event_metadata'))
+            self.history_loaded.emit(d)
         self.year.clear();self.year.addItem('All seasons')
         self.year.addItems([str(y) for y in sorted({r[1] for r in d['races']},reverse=True)])
         self.year.setCurrentText(current if self.year.findText(current)>=0 else 'All seasons')
@@ -185,6 +371,10 @@ class Historical(QWidget):
         index=self.results.currentIndex()
         selected=self.model.row_values(index.row()) if index.isValid() else None
         self.event_details.set_event(selected)
+        has_grid=selected is not None and any(row[0]==selected[0] for row in self.data['grids'])
+        self.create_forecast.setEnabled(has_grid)
+        self.create_forecast.setToolTip('Create a retrospective forecast from this recorded grid.' if has_grid else
+                                        'Select an event with a recorded starting grid.')
 
     def use_grid(self):
         index=self.results.currentIndex()
@@ -201,7 +391,7 @@ class Historical(QWidget):
         if not grid:
             self.window.statusBar().showMessage('No recorded starting grid is available for this event.');return
         stage='grid' if all(e['grid'] is not None or e.get('grid_status')=='pit_lane' for e in grid) else 'roster'
-        try:request=validate_request({'date':r[3],'stage':stage,'entries':grid})
+        try:request=validate_request({'event_id':rid,'date':r[3],'stage':stage,'entries':grid})
         except ValueError as e:
             self.window.statusBar().showMessage('This recorded grid cannot be used for a forecast: '+str(e));return
         self.window.predictions.set_request(request);self.window.open_page('Prediction Centre')

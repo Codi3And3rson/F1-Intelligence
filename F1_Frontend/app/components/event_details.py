@@ -1,7 +1,7 @@
 """Retrospective source metadata for the selected historical event."""
 import json
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QTabWidget, QSplitter, QTableWidgetItem
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QSplitter, QTableWidgetItem
 from app.components.widgets import label, table, text_area
 
 
@@ -29,7 +29,9 @@ class EventDetails(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.event_title = label('Select an event for tyre nominations and data availability.', 'subheading')
-        layout.addWidget(self.event_title)
+        self.event_header=QHBoxLayout()
+        self.event_header.addWidget(self.event_title,1)
+        layout.addLayout(self.event_header)
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs)
 
