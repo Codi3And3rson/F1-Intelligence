@@ -57,3 +57,19 @@ Windows verification on 2026-12-10 passed 173 frontend tests with no skips, incl
 Windows startup/tray/file associations, the full theme matrix, high-DPI/multi-monitor behavior, and packaging remain unverified. No Windows executable is shipped. Run the remaining checklist in DEVELOPMENT.md before distribution. CPU/RAM monitoring, determinate task progress, advanced telemetry/strategy/environment models, custom title bar, background effects and independent workspace detachment beyond dock panels are not implemented. Historical tables page through all matching rows with 50, 100, 250 or 500 rows per page. Search and column sorting apply to the entire matching result set before pagination. The full verified historical dataset is loaded into memory; database-level streaming is not implemented. Added tyre and coverage information is retrospective reference metadata only; it is not used by the prediction engine. A tyre nomination is not observed stint usage or degradation. Blank counts remain unknown, and an indexed session is not a verified telemetry payload. No predictive performance claims are made by the frontend.
 
 Qt/PySide6 and dependencies have their own distribution licensing obligations. Review before distributing binaries commercially.
+
+## Optional Ask F1 Intelligence prototype
+
+The dock is disabled by default. Start a local llama.cpp server on IPv4 loopback only, verify its loaded model, then launch the frontend with these process environment variables set.
+
+- Set `F1_ASK_ENABLED` to `1` to enable the dock. Use View to reopen it if hidden.
+- Set `F1_ASK_PORT` to the local server's port. The client accepts only a port, uses no proxy and follows no redirects.
+- Set `F1_ASK_EVIDENCE` to the local prospective evidence directory containing `Dot-Source-Intake`, the public-source research note and `log`. Configure the usual data root and standalone engine Python in System Configuration. Use a separate `--state-dir` for the prototype.
+
+Ask “Who wins the first race of the 2027 season?” The worker resolves round one from the verified calendar manifest, checks the reviewed event mapping and reads the first eligible saved pre-weekend engine forecast by completion time. It ignores projects, scored replays, excluded records and other stages. Without a match, click **Use what we have** or type “Use what we have now.” The worker rechecks the pending event before calculating.
+
+Quick Estimates use the existing recent-form baseline, 8,192 samples, seed 42 plus the verified event ID (42 if unavailable), and verified F1DB history through the reviewed release before the race. The parser requires the local announcement's declared seat count, two drivers per team and unique matches to historical drivers. A missing or unmatched lineup yields a historical driver ranking only. The season field is an assumption. These exploratory estimates are uncalibrated.
+
+Qwen translates a single question and can select an explanation from app-supplied sentences. The worker validates the action, season and explicit consent. It never executes model text. The dock writes only separate `quick-estimates` JSON in the profile. These records have no scoring path. Chat history is in memory. The app does not manage the model server.
+
+Run `python -m pytest tests/test_ask.py` for offline checks. The optional two-turn Qt integration uses a stub HTTP router and real evidence when `F1_TEST_ASK_EVIDENCE`, `F1_TEST_DATA`, `F1_TEST_ENGINE` and the usual `F1_TEST_PYTHON` are configured.

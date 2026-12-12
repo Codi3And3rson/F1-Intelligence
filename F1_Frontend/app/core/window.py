@@ -1,4 +1,4 @@
-import json,sys,uuid,base64,time,shutil
+import os,json,sys,uuid,base64,time,shutil
 from pathlib import Path
 from PySide6.QtCore import Qt,QProcess,QTimer,QByteArray,QPropertyAnimation
 from PySide6.QtGui import QAction,QKeySequence,QIcon
@@ -51,6 +51,11 @@ class MainWindow(QMainWindow):
         self.pages['Telemetry Workstation']=Future('Telemetry Workstation','Prepared workspace for synchronized speed, throttle, braking, gear and lap comparisons.',['Session-level telemetry adapter','Distance alignment and channel metadata','Verified sample rates and permissions'])
         self.pages['Race Strategy Simulator']=Future('Race Strategy Simulator','Prepared workspace for tyre stints, pit windows and scenario comparison.',['Tyre degradation model','Physical lap and race simulation','Safety-car and strategy validation'])
         self.pages['Environmental Analysis']=Future('Environmental Analysis','Prepared workspace for measured weather, reanalysis and forecast comparisons.',['Timestamped weather adapter','Source-type distinctions and historical availability','Validated environmental prediction features'])
+        self.ask_panel = None
+        if os.getenv('F1_ASK_ENABLED') == '1':
+            from app.components.ask import AskPanel
+            self.ask_panel = AskPanel(self)
+            self.dock('Ask F1 Intelligence', self.ask_panel, Qt.DockWidgetArea.RightDockWidgetArea, 'ask-f1')
         self.make_menus();self.tray=QSystemTrayIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon),self);self.tray.setToolTip('F1 Intelligence');menu=QMenu(self);menu.addAction('Restore',self.restore_window);menu.addAction('Exit',self.exit_app);self.tray.setContextMenu(menu);self.tray.activated.connect(lambda reason:self.restore_window() if reason==QSystemTrayIcon.ActivationReason.DoubleClick else None)
         self.autosave=QTimer(self);self.autosave.timeout.connect(self.save_recovery);self.clock=QTimer(self);self.clock.timeout.connect(self.update_task);self.clock.start(1000);self.apply_settings(settings,initial=True)
         self.reset_docks()
@@ -302,6 +307,7 @@ class MainWindow(QMainWindow):
             e.ignore();return
         if self.process is not None:QMessageBox.information(self,'Task running','Finish or cancel the active task before exiting.');self.closing=False;e.ignore();return
         if not self.ask_discard():self.closing=False;e.ignore();return
+        if self.ask_panel: self.ask_panel.stop()
         self.save_recovery();self.save_session();self.tray.hide();e.accept();QApplication.instance().quit()
     def changeEvent(self,e):
         super().changeEvent(e)
