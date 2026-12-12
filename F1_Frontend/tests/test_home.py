@@ -172,3 +172,22 @@ def test_switch_and_claim_parts(home):
     assert home.current['turns'][-1]['verdict'] == 'Verified'
     home.submit('Switch to Atlantis')
     assert 'Monza' not in home.chip.text() and not home.use.isVisible()
+
+def test_bundled_sample_without_data_or_model(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setenv('F1_ENGINE_CACHE', str(tmp_path / 'missing-cache'))
+    for key in ('F1_ASK_SERVER', 'F1_ASK_MODEL', 'F1_ASK_PORT'):
+        monkeypatch.delenv(key, raising=False)
+    window = MainWindow(normalize({}), tmp_path)
+    qtbot.addWidget(window)
+    window.show_home()
+    window.show()
+    home = window.home
+    home.demo.click()
+    sample = home.current['turns'][-1]
+    assert sample['kind'] == 'Sample demo' and sample['verdict'] == 'Partly true'
+    assert 'P3' in sample['text']
+    assert 'creativecommons.org/licenses/by/4.0/' in sample['sources']['Sample data']
+    assert not home.next.isVisible() and not home.compare.isVisible()
+    assert home.panel.server.process is None
+    home.submit(records.DEMO)
+    assert home.current['turns'][-1]['verdict'] == records.UNKNOWN

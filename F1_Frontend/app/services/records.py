@@ -59,6 +59,22 @@ def result(kind, text, **extra):
     return dict(kind=kind, text=text, **extra)
 
 
+def preview_demo():
+    # Three selected position values from the pinned F1DB release, race 1137.
+    # This is only reachable from the explicit demo button, never from forecast inputs.
+    event = dict(id=1137, year=2025, date='2025-07-06', name='Silverstone')
+    source = ('F1DB v2026.23.0, race 1137. Selected values, reformatted.\n'
+              'https://github.com/f1db/f1db/releases/tag/v2026.23.0\n'
+              'https://creativecommons.org/licenses/by/4.0/')
+    return dict(season=2025, event=event, session='Race'), result(
+        'Sample demo',
+        'Lando Norris won after starting from P3. Max Verstappen started on pole. '
+        'This bundled sample demonstrates a claim check. Set up F1DB for full history.',
+        verdict=verdict([True, False]),
+        table=[['Driver', 'Grid', 'Race'], ['Lando Norris', 'P3', 'P1']],
+        sources={'Sample data': source})
+
+
 def replay(settings, event, rows):
     matches = []
     root = Path(settings['project_location'])

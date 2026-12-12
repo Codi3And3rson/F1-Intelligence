@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Get-Item $PSScriptRoot).Parent.FullName
 $link = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'F1 Intelligence.lnk'
 $config = Get-Content -LiteralPath $Configuration -Raw | ConvertFrom-Json
-$files = git -C $root ls-files -- 'F1_Frontend/app/*.py' 'F1_Frontend/main.py' 'F1_Frontend/desktop.pyw' 'F1_Prediction_Engine/f1engine/*.py' ':(exclude)**/benchmark.py' ':(exclude)**/reference_kernel.py'
+$files = git -C $root ls-files -- 'LICENSE' 'THIRD_PARTY_NOTICES.md' 'F1_Frontend/app/*.py' 'F1_Frontend/main.py' 'F1_Frontend/desktop.pyw' 'F1_Prediction_Engine/f1engine/*.py' 'F1_Prediction_Engine/f1engine/seat_changes.json' ':(exclude)**/benchmark.py' ':(exclude)**/reference_kernel.py'
 if ($LASTEXITCODE -or $files -notcontains 'F1_Frontend/desktop.pyw') { throw 'Missing tracked runtime files' }
 if ($Preview) {
     foreach ($file in $files) {

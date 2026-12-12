@@ -264,7 +264,13 @@ class Home(QWidget):
         self.question.selectAll()
 
     def try_demo(self):
-        self.submit(records.DEMO)
+        if self.panel.worker:
+            return
+        state, answer = records.lookup(self.host.settings, records.DEMO, {})
+        if 'event' not in state:
+            state, answer = records.preview_demo()
+        self.prompt = records.DEMO
+        self.add(state, answer)
 
     def reset(self):
         if self.panel.worker:
@@ -374,7 +380,7 @@ class Home(QWidget):
         free = not busy and not self.question.text().strip()
         self.use.setVisible(bool(free and state.get('offer')))
         self.use.setText('Quick Estimate · '+event.get('name', ''))
-        next_text = state.get('next') or (records.FOLLOW if last.get('question') == records.DEMO else '')
+        next_text = state.get('next') or (records.FOLLOW if last.get('question') == records.DEMO and last.get('kind') != 'Sample demo' else '')
         self.next.setText(next_text)
         self.next.setVisible(bool(free and next_text))
         self.compare.setVisible(bool(free and last.get('compare')))

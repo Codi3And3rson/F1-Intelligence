@@ -4,6 +4,8 @@ Professional Python/PySide6 Qt Widgets desktop shell for the standalone F1 Predi
 
 ## Install on Windows
 
+This is the source setup. The optional PowerShell installer below is for existing development environments; it is not a distributable installer. See [Windows preview readiness](../docs/windows-preview.md).
+
 From the cloned repository, keep the frontend and engine directories as siblings. Set up the engine first and follow the [pinned data guide](../docs/data-setup.md) for history and forecasts.
 
 ```powershell
@@ -68,7 +70,7 @@ Run `./install.ps1 -Configuration <file> -Preview` from this directory to list f
 
 Normal launch opens Ask F1. Explicit project launches open the workspace. **Open Advanced Workspace** keeps the editor, reports, history, driver cards, Seat Change Timeline and other pages in this window. Return with the **Ask F1** toolbar button or Ctrl+Shift+A. Ctrl+Shift+N creates a chat, Ctrl+L focuses the question, Enter sends and Esc closes the evidence drawer. The profile stores up to 25 conversations in `local-chats.json`. Starter buttons fill an editable question.
 
-**Try a demo** checks a Silverstone claim against the verified F1DB v2026.23.0 cache. Open Grid or Race to read the underlying rows. Choose **How close was our prediction?** to load a retrospective roster replay and **Compare with actual** to inspect the same race in Prediction Centre. The comparison is temporary and does not replace project data. The demo does not run a forecast or require Qwen.
+**Try a demo** checks a Silverstone claim against the verified F1DB v2026.23.0 cache. If the cache cannot be verified, the button shows a labeled, attributed three-value sample instead; it offers no replay or forecast. Open Grid or Race to read the underlying rows. Choose **How close was our prediction?** to load a retrospective roster replay and **Compare with actual** to inspect the same race in Prediction Centre. The comparison is temporary and does not replace project data. The demo does not run a forecast or require Qwen.
 
 Set `F1_ENGINE_CACHE` to the existing engine cache or use the configured engine's cache directory. Set Project location to the directory containing the race replay folders. The lookup requires one matching roster-only forecast JSON ending in `forecast.json` inside a direct event subdirectory. It validates source, date, stage, roster and probability distributions and checks the file digest again at comparison time. Set the driver form path to the 2026 Seat Timeline export for FP1 notices and team recaps. Questions use explicit years and circuit names, GP identifiers or rounds. Try “Who won Silverstone in 2025?”, “What about qualifying?” or “Did Hirakawa race at Las Vegas in 2026?” Missing session rows alone never establish a negative claim.
 

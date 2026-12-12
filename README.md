@@ -1,5 +1,7 @@
 # F1 Intelligence
 
+**Source Preview · Windows · No downloadable installer yet**
+
 **Explore Formula 1 history, check a claim against the race record, and compare a prediction with what actually happened.** F1 Intelligence is an independent Windows desktop research app. Ask F1 is the front door; the advanced workspace keeps the detailed analysis and forecasting tools one click away.
 
 ![Ask F1 home screen with Explore history, Check a claim and Forecast a race](docs/images/ask-f1-home.png)
@@ -27,7 +29,9 @@ Set-Location F1-Intelligence
 .\F1_Frontend\launch.cmd
 ```
 
-For history and the Silverstone claim check, follow the [pinned F1DB setup](docs/data-setup.md). The comparison follow-up also needs a matching saved replay; personal replay files are not distributed. Astra is not a runtime dependency. The optional local language model helps interpret questions; the app checks evidence and the standalone engine calculates probabilities.
+For history and the Silverstone claim check, follow the [pinned F1DB setup](docs/data-setup.md). **Try a demo** can show a labeled Silverstone excerpt without a database or model. The comparison follow-up needs a matching saved replay; personal replay files are not distributed. Astra is not a runtime dependency. The optional local language model helps interpret questions; the app checks evidence and the standalone engine calculates probabilities.
+
+See the [Windows preview release checklist](docs/windows-preview.md) for what a future installer will include and how it will be verified.
 
 ## Scope and licenses
 
