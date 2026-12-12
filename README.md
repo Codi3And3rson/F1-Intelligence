@@ -1,13 +1,36 @@
 # F1 Intelligence
 
-A standalone Windows desktop app and statistical prediction engine for Formula 1 research. The app and engine do not require Astra, an LLM, or cloud inference.
+**Explore Formula 1 history, check a claim against the race record, and compare a prediction with what actually happened.** F1 Intelligence is an independent Windows desktop research app. Ask F1 is the front door; the advanced workspace keeps the detailed analysis and forecasting tools one click away.
 
-- [Desktop setup](F1_Frontend/README.md)
-- [Engine setup and CLI](F1_Prediction_Engine/README.md)
-- [Engine benchmark notes](F1_Prediction_Engine/BENCHMARK.md)
+![Ask F1 home screen with Explore history, Check a claim and Forecast a race](docs/images/ask-f1-home.png)
 
-This is a private development repository. The local data-acquisition workspace is separate from this source snapshot: the source archives, manifests, reports, models, virtual environments and runtime profiles are not included. To run against a local verified F1DB archive, configure the app's data root to that acquisition folder, or supply `--data-root` before the engine subcommand. See the engine README for the pinned version and prerequisites. Do not add restricted timing or FIA files to this repository.
+## What you can do
 
-Forecasts are research outputs, not calibrated live odds. Historical replays use a retrospective source snapshot and do not certify what was published at each historical cutoff.
+- **Explore history:** Ask who won a race or follow up about qualifying. Open the underlying grid and result records.
+- **Check a claim:** Ask “Did Lando Norris win Silverstone from pole in 2025?” The app checks both parts against the local records: Norris won, but started third.
+- **Explore driver form:** Use the advanced workspace to see recent results, teammate comparisons, constructor changes and practice versus race appearances.
+- **Run or review forecasts:** Inspect winner and finishing-position distributions, reopen saved reports, and compare them with actual results. The app labels retrospective replays and assumption-based Quick Estimates separately.
 
-For archive-backed tests in a source-only clone or worktree, set `F1_TEST_DATA` to the verified local acquisition folder. Without it, the archive-backed engine tests skip when there is no sibling manifest; the synthetic tests still run.
+![Silverstone claim check showing Norris starting third and winning, with the records open alongside it](docs/images/ask-f1-claim-check.png)
+
+[Read the Silverstone case study](docs/silverstone-case-study.md) · [Desktop guide](F1_Frontend/README.md) · [Engine CLI](F1_Prediction_Engine/README.md) · [Benchmark notes](F1_Prediction_Engine/BENCHMARK.md)
+
+## Run it on Windows
+
+Install Python 3.11 or newer with the Windows Python launcher and clone this repository. This is a source preview; the repository does not include an installer, the historical database or model weights.
+
+```powershell
+git clone https://github.com/Codi3And3rson/F1-Intelligence.git
+Set-Location F1-Intelligence
+.\F1_Prediction_Engine\setup.cmd
+.\F1_Frontend\setup.cmd
+.\F1_Frontend\launch.cmd
+```
+
+For history and the Silverstone claim check, follow the [pinned F1DB setup](docs/data-setup.md). The comparison follow-up also needs a matching saved replay; personal replay files are not distributed. Astra is not a runtime dependency. The optional local language model helps interpret questions; the app checks evidence and the standalone engine calculates probabilities.
+
+## Scope and licenses
+
+This is an independent research project, not affiliated with Formula 1 or the FIA. It does not provide live telemetry or calibrated live odds. Historical evaluations use retrospective records and do not establish which data was available before each race.
+
+Original project code is [MIT licensed](LICENSE). F1DB data is separately licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Dependencies, model weights and external material retain their own terms. See [Third-party notices](THIRD_PARTY_NOTICES.md). Please do not contribute restricted timing data, FIA files, local paths, profiles or credentials.

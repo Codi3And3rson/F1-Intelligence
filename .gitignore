@@ -2,6 +2,16 @@
 /*
 !/.gitignore
 !/README.md
+!/LICENSE
+!/THIRD_PARTY_NOTICES.md
+!/docs/
+/docs/*
+!/docs/data-setup.md
+!/docs/silverstone-case-study.md
+!/docs/images/
+/docs/images/*
+!/docs/images/ask-f1-home.png
+!/docs/images/ask-f1-claim-check.png
 !/F1_Frontend/
 !/F1_Prediction_Engine/
 /F1_Frontend/*
@@ -45,3 +55,5 @@
 **/cache/
 **/outputs/
 **/verification/
+
+/local-data/

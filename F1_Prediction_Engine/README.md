@@ -7,12 +7,12 @@ Runnable initial engine; standalone, offline after dependency installation. Pyth
 Astra is the primary external development environment and coding agent for this project. It may maintain, test and extend the source code locally, but it is not part of the prediction software. Do not add an Astra wrapper, integration layer, runtime dependency or LLM requirement. The engine must remain independently executable. Dot handles data acquisition; ChatGPT provides mathematical research and independent review.
 
 ## Install on Windows
-Extract the ZIP into `C:\Users\Andersons\Desktop\F1` so the new directory is `C:\Users\Andersons\Desktop\F1\F1_Prediction_Engine`. The existing `DATA` and `MANIFESTS` folders must remain siblings of the new engine directory. From PowerShell:
+From the cloned repository, follow the [pinned data guide](../docs/data-setup.md) to prepare a separate local data root. Then run the following from PowerShell:
 
 ```powershell
-cd "$HOME\Desktop\F1\F1_Prediction_Engine"
+Set-Location F1_Prediction_Engine
 .\setup.cmd
-.\.venv\Scripts\python.exe -m f1engine backtest
+.\.venv\Scripts\python.exe -m f1engine --data-root ..\local-data inspect
 ```
 
 Setup installs NumPy, SciPy and pytest in an isolated local venv, runs tests, then verifies the selected data archive. Internet is needed only to install dependencies unless they are already available locally. If the F1 data root differs, put `--data-root "C:\path\to\F1"` **before** the subcommand. If multiple verified versions are present, select the exact manifest version using `--version v2026.23.0`. The engine does not modify or download source assets. Cached SQLite is extracted into `cache/`, and immutable JSON outputs are written to `outputs/`. These directories can be deleted and rebuilt. Avoid changing source files while reading them. Source registry metadata is trusted for licensing; the engine checks hashes, sizes and SQLite integrity, not legal eligibility or source independence.
@@ -52,6 +52,6 @@ Use `--stage grid` in a separate calibration run for grid forecasts. Requests us
 
 `evaluate` rejects overlapping development/evaluation years and changed sources. Hyperparameters remain locked; after scoring each race, its outcome updates ratings for the next race. Reports contain proper scores, annual summaries, exploratory paired race-bootstrap intervals and ten-bin entrant-level win reliability diagrams as numerical tables (including counts and expected calibration error). Entrant predictions within a race are dependent; bins are descriptive, not independent confidence estimates. Repeated use of evaluation scores for tuning turns that interval into development data. Source release corrections and historical roster availability remain unverified, so this is retrospective evaluation, not a prospective trial.
 
-Verification on 2026-12-10: **48 engine tests** and **57 frontend engine-integration/report-validation tests** passed. Both stages selected temperature 0.15 from 101 development races (2018–2022), then evaluated 45 races (2023–2024) at 8,192 samples and seed 42. Grid winner log loss was 1.2757 versus recent form 1.5145 and grid baseline 1.9194; roster winner log loss was 1.5743 versus recent form 1.5145 (lower is better). Roster performance still needs work. Calibration artifacts and evaluation summaries are in `verification/`; full per-race reports are in local `outputs/`. These results do not establish universally calibrated probabilities or superiority.
+Verification on 2026-12-10: **48 engine tests** and **57 frontend engine-integration/report-validation tests** passed. Both stages selected temperature 0.15 from 101 development races (2018ï¿½2022), then evaluated 45 races (2023ï¿½2024) at 8,192 samples and seed 42. Grid winner log loss was 1.2757 versus recent form 1.5145 and grid baseline 1.9194; roster winner log loss was 1.5743 versus recent form 1.5145 (lower is better). Roster performance still needs work. Calibration artifacts and evaluation summaries are in `verification/`; full per-race reports are in local `outputs/`. These results do not establish universally calibrated probabilities or superiority.
 
 Multi-year advances now apply each intervening annual/regulation retention step to ratings, covariance, recent form and retirement counts. Configuration values must be finite with valid variance, temperature and retention ranges; seeds must be nonnegative integers and samples integers from 100 to 1,000,000. Direct backtests reject unknown stages and invalid year intervals; histories must be chronological with matching canonical dates and season years. When direct callers supply both request entries and a separate entrant sequence, they must agree.

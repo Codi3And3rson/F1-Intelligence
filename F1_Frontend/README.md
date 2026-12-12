@@ -4,10 +4,10 @@ Professional Python/PySide6 Qt Widgets desktop shell for the standalone F1 Predi
 
 ## Install on Windows
 
-Extract into `C:\Users\Andersons\Desktop\F1` so `F1_Frontend` is a sibling of `F1_Prediction_Engine` and `DATA`, `MANIFESTS`, `REGISTER`. Run the existing engine's `setup.cmd` if not already configured. Then in PowerShell:
+From the cloned repository, keep the frontend and engine directories as siblings. Set up the engine first and follow the [pinned data guide](../docs/data-setup.md) for history and forecasts.
 
 ```powershell
-cd 'C:\Users\Andersons\Desktop\F1\F1_Frontend'
+Set-Location F1_Frontend
 .\setup.cmd
 .\launch.cmd
 ```
