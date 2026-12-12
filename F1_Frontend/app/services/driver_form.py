@@ -59,6 +59,10 @@ def load_form(path):
     data = read_json(path)
     if data['year'] != 2026 or data['source']['version'] != VERSION:
         raise ValueError('Wrong season or source')
+    version = data.get('schema_version',1)
+    require(version in (1,2))
+    if version == 2:
+        require(data['source']['sha256']=='07ab1ff7725546e0dccb656f374ba4503ec27d66ed4d257d377866a240d993bc')
     cards = data['driver_cards']
     require(isinstance(cards, list) and cards and isinstance(data['practice_only'], list))
     ids = set()
@@ -67,11 +71,54 @@ def load_form(path):
         require(card['driver_id'] not in ids)
         ids.add(card['driver_id'])
         validate_card(card)
+        if version == 2:
+            validate_context(card)
+        else:
+            require('windows' not in card)
     practice = {}
     for row in data['practice_only']:
         identity(row)
         constructor(row)
         require(row['driver_id'] not in ids)
         require(type(row['practice_weekends']) is int and row['practice_weekends'] > 0)
+        if version == 2:
+            require(isinstance(row['events'],list) and all(type(e['round']) is int for e in row['events']))
         practice.setdefault(row['driver_id'], []).append(row)
     return cards, practice
+
+
+def validate_context(card):
+    events = card['events']
+    ids = {e['race_id'] for e in events}
+    require(len(ids)==len(events) and all(type(i) is int for i in ids))
+
+    def sample(item):
+        value, n, races = item['value'], item['n'], item['race_ids']
+        require(type(n) is int and isinstance(races, list) and n == len(races) == len(set(races)))
+        require(set(races) <= ids)
+        require(value is None or type(value) in (float,int) and isfinite(value))
+
+    for key in ('last_5','last_10','season'):
+        w = card['windows'][key]
+        for name in ('starts','classified','median_finish','points_per_start','retirements','non_starts',
+                     'mechanical_label','incident_label','other_or_unknown_retirement','unresolved_status'):
+            sample(w[name])
+        require(w['starts']['n'] == min(card['starts'], {'last_5':5,'last_10':10,'season':len(events)}[key]))
+    sample(card['samples']['latest_team'])
+    for key in ('assignments','lineups','comparisons','practice_only_events'):
+        require(isinstance(card[key],list))
+        for row in card[key]:
+            constructor(row)
+    require(card['assignments'] and card['lineups'])
+    for row in card['assignments'] + card['lineups']:
+        require(type(row['first_round']) is int and type(row['last_round']) is int)
+    for row in card['assignments']:
+        require(type(row['starts']) is int)
+    for row in card['lineups']:
+        require(isinstance(row['drivers'],list) and all(isinstance(d,str) for d in row['drivers']))
+    for row in card['practice_only_events']:
+        require(type(row['round']) is int)
+    for row in card['comparisons']:
+        require(isinstance(row['teammate_id'],str))
+        for key in ('qualifying','gap','race'):
+            sample(row[key])

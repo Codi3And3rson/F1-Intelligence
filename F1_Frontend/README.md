@@ -93,7 +93,10 @@ Historical records remain available independently. The optional file path stays
 in local settings. Projects and prediction requests contain no card data.
 
 The view expects F1DB v2026.23.0. Round ranges cover consecutive race entries,
-including non-starts. Recent results show up to eight entries. Qualifying duels
+including non-starts. Schema 2 shows the last five and ten starts, team
+stints, lineups, reliability and all weekend rows. Legacy cards retain
+the eight-entry view. See [generator and replay notes](../F1_Prediction_Engine/DRIVER_FORM.md)
+for point allocations, samples and exclusions. Qualifying duels
 count classified comparisons, while the median gap uses timed pairs. A positive
 gap means the selected driver was faster. Practice-only drivers are grouped by
 driver ID with weekend counts for each constructor. Set `F1_TEST_FORM` to the

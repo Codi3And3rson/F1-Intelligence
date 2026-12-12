@@ -101,3 +101,34 @@ def test_separate_samples_and_classified_retirement(page):
     path.write_text('{')
     form.reload()
     assert form.driver.count() == 0 and form.pages.isHidden()
+
+
+@pytest.mark.skipif(not os.getenv('F1_TEST_FORM'), reason='Requires the pinned v2 export')
+def test_recent_seats_reliability(page):
+    path = os.environ['F1_TEST_FORM']
+    if read_json(path).get('schema_version') != 2:
+        pytest.skip('Legacy export')
+    page.window.settings['driver_form_path'] = path
+    form = page.form
+    form.reload()
+    ctx = form.context
+    form.driver.setCurrentText('Liam Lawson')
+    assert [ctx.stints.item(i,2).text() for i in range(3)] == ['11','3','9']
+    assert '20' in ctx.latest.text() and '9' in ctx.latest.text()
+    assert ctx.lineups.rowCount() == 6
+    assert ctx.form.item(0,4).text() == '2.80   (n = 5)'
+    assert ctx.form.item(1,3).text() == '8   (n = 10)'
+    assert ctx.duels.item(1,1).text() == 'Max Verstappen'
+    assert ctx.duels.item(1,4).text() == '0–2   (n = 2)'
+    form.driver.setCurrentText('Ryō Hirakawa')
+    assert ctx.stints.rowCount() == 1 and ctx.stints.item(0,2).text() == '1'
+    assert 'R8 Haas' in ctx.practice.text() and 'R11 Haas' in ctx.practice.text()
+    assert ctx.form.item(0,1).text() == '1'
+    form.driver.setCurrentText('Fernando Alonso')
+    assert int(ctx.reliability.item(2,5).text()) > 0
+    assert any(ctx.reasons.item(i,3).text() == 'Unknown cause' for i in range(ctx.reasons.rowCount()))
+    form.driver.setCurrentText('Alexander Albon')
+    assert ctx.reliability.item(2,6).text() == '1'
+    assert ctx.form.item(2,6).text() == '2'
+    assert ctx.form.item(2,5).text() == '6'
+    assert ctx.form.item(2,2).text() == '16'

@@ -1,6 +1,7 @@
 """Historical 2026 reference, isolated from project and forecast state."""
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox, QGroupBox, QHBoxLayout, QStackedWidget, QTableWidgetItem,
+    QComboBox, QGroupBox, QHeaderView, QHBoxLayout, QStackedWidget, QTableWidget, QTabWidget, QTableWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -33,6 +34,8 @@ def display_rows(widget, rows):
             widget.setItem(i, j, QTableWidgetItem(str(value) if value is not None else NA))
     widget.verticalHeader().hide()
     widget.setWordWrap(False)
+    if widget.horizontalHeader().sectionResizeMode(0) != QHeaderView.Interactive:
+        return
     widget.resizeColumnsToContents()
     for column in range(widget.columnCount() - 1):
         widget.setColumnWidth(column, widget.columnWidth(column) + 12)
@@ -51,6 +54,115 @@ def weekend(event, names):
     return (f"R{event['round']}", team(event['constructor_id']), grid, event['status'],
             f'{gain:+d}' if gain else gain, names.get(teammate, teammate),
             ('Ahead' if ahead else 'Behind') if ahead is not None else NA, retirement)
+
+
+def span(row):
+    first, last = row['first_round'], row['last_round']
+    return f'R{first}' if first == last else f'R{first}–{last}'
+
+
+def duel(sample):
+    ahead, n = sample['value'], sample['n']
+    return f'{ahead}–{n-ahead}   (n = {n})' if ahead is not None else NA
+
+
+def measured(sample, fmt, unit=''):
+    value = sample['value']
+    return f"{value:{fmt}}{unit}   (n = {sample['n']})" if value is not None else NA
+
+
+def practice_text(row):
+    rounds = ', '.join(f"R{e['round']}" for e in row.get('events', []))
+    return f"{team(row['constructor_id'])} · {row['practice_weekends']}" + (f'   ({rounds})' if rounds else '')
+
+
+class ContextTabs(QTabWidget):
+    def __init__(self, weekends):
+        super().__init__()
+        self.form = table(['Window', 'Starts', 'Classified', 'Median finish', 'Points / start', 'Retired', 'Non-starts'])
+        self.duels = table(['Constructor','Teammate','Qualifying W–L','Median gap','Race W–L'])
+        self.runs = label('')
+        self.add_page('Recent form', [self.form, self.runs, label('Season comparisons by teammate', 'subheading'),
+            self.duels, label('Race points only. Non-starts count within each span. Positive qualifying gap means faster.')])
+        self.stints = table(['Rounds','Constructor','Race starts'])
+        self.lineups = table(['Rounds','Constructor','Race entries'])
+        self.latest = label('', 'subheading')
+        self.practice = label('')
+        seats = QWidget()
+        columns = QHBoxLayout(seats)
+        columns.setContentsMargins(0, 0, 0, 0)
+        for title, view, size in [('Driver stints', self.stints, 2), ('Constructor lineups', self.lineups, 3)]:
+            column = QVBoxLayout()
+            column.addWidget(label(title, 'subheading'))
+            column.addWidget(view, 1)
+            columns.addLayout(column, size)
+        self.add_page('Teams and seats', [self.latest, seats, self.practice, label('Announced substitutions · Not available in F1DB results. '
+                                            'Lineups show recorded entries, including non-starts.')])
+        self.reliability = table(['Window','Starts','Retired','Mechanical','Incident','Unknown cause','Unresolved status'])
+        self.reasons = table(['Round','Constructor','Result','Category','Source label'])
+        self.add_page('Reliability', [self.reliability, label('Retirements and unresolved results', 'subheading'),
+            self.reasons, label('A classified result can include a retirement. Unresolved statuses and non-starts '
+                                'are excluded from retirement counts. Labels do not establish fault.')])
+        for view in (self.form,self.duels,self.stints,self.lineups,self.reliability,self.reasons):
+            header = view.horizontalHeader()
+            header.setStretchLastSection(False)
+            header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            header.setSectionResizeMode(QHeaderView.Stretch)
+            header.setMinimumSectionSize(105)
+        for column in (0,1):
+            self.lineups.horizontalHeader().setSectionResizeMode(column,QHeaderView.ResizeToContents)
+        self.add_page('Weekends', [weekends, label('Gains exclude pit lane, missing grids and retirements. '
+                                                 'Positive qualifying gap means faster.')])
+
+    def add_page(self, name, widgets):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        for w in widgets:
+            layout.addWidget(w, 1 if isinstance(w,QTableWidget) or type(w) is QWidget else 0)
+        self.addTab(page, name)
+
+    def populate(self, card, names):
+        available = 'windows' in card
+        for i in range(3):
+            self.setTabVisible(i, available)
+        if not available:
+            self.setCurrentIndex(3)
+            return
+        recent, reliability, results = [], [], []
+        for title,key in [('Last 5','last_5'),('Last 10','last_10'),('Season','season')]:
+            w = card['windows'][key]
+            starts = w['starts']['n']
+            recent.append((title,starts,w['classified']['n'],measured(w['median_finish'],'g'),
+                           measured(w['points_per_start'],'.2f'),w['retirements']['n'],w['non_starts']['n']))
+            reliability.append((title,starts,*(w[k]['n'] for k in ('retirements','mechanical_label','incident_label',
+                                                                   'other_or_unknown_retirement','unresolved_status'))))
+            if key != 'season':
+                finishes = [f"P{e['classified_position']}" if e['classified_position'] else e['status']
+                            for e in reversed(card['events']) if e['race_id'] in w['starts']['race_ids']]
+                results.append(title + '    ' + ('  ·  '.join(finishes) or NA))
+        self.runs.setText('Latest first     ' + '       /       '.join(results))
+        display_rows(self.form, recent)
+        display_rows(self.reliability, reliability)
+        display_rows(self.duels, [(team(r['constructor_id']),names.get(r['teammate_id'],r['teammate_id']),
+                                  duel(r['qualifying']),measured(r['gap'],'+.3f','%'),duel(r['race']))
+                                 for r in card['comparisons']])
+        last = card['assignments'][-1]
+        self.latest.setText(f"Latest 2026 team · {team(last['constructor_id'])}     "
+                            f"Season starts with team · {card['samples']['latest_team']['n']}     "
+                            f"Latest stint · {last['starts']}")
+        display_rows(self.stints, [(span(s),team(s['constructor_id']),s['starts']) for s in card['assignments']])
+        display_rows(self.lineups, [(span(s),team(s['constructor_id']),'  /  '.join(names.get(d,d) for d in s['drivers']))
+                                    for s in card['lineups']])
+        practice = '    ·    '.join(f"R{r['round']} {team(r['constructor_id'])}" for r in card['practice_only_events'])
+        self.practice.setText('Practice without a race entry    ' + (practice or 'None recorded'))
+        categories = {'mechanical_label':'Mechanical','incident_label':'Incident',
+                      'other_or_unknown_retirement':'Unknown cause','unresolved_status':'Unresolved status'}
+        display_rows(self.reasons, [(f"R{e['round']}",team(e['constructor_id']),e['status'],
+                                    categories[e['disposition']],e['retirement_reason'])
+                                   for e in card['events'] if e['disposition'] in categories])
+        for view in (self.form,self.duels,self.stints,self.lineups,self.reliability,self.reasons):
+            view.scrollToTop()
+
 
 
 class DriverForm(QWidget):
@@ -97,9 +209,8 @@ class DriverForm(QWidget):
         body.addWidget(self.recent)
         self.events = table(['Round', 'Constructor', 'Grid', 'Finish', 'Gain', 'Qualifying teammate',
                              'Duel', 'Retirement label'])
-        body.addWidget(self.events, 1)
-        body.addWidget(label('Positive gap means faster. Gains exclude pit lane, missing grids and retirements. '
-                             'Retirement labels do not establish fault.'))
+        self.context = ContextTabs(self.events)
+        body.addWidget(self.context, 1)
         self.practice = table(['Practice-only driver', 'Constructor · practice weekends'])
         self.pages.addWidget(self.practice)
         layout.addWidget(label(f'F1DB {VERSION} · CC BY 4.0   /   Historical results only · Not a confirmed 2027 roster'))
@@ -127,7 +238,7 @@ class DriverForm(QWidget):
         self.counts.setText(f"{len(cards)} race drivers   ·   {sum(c['starts'] for c in cards)} starts   ·   "
                             f"{len(practice)} practice-only drivers")
         display_rows(self.practice, [
-            (rows[0]['name'], '    /    '.join(f"{team(r['constructor_id'])} · {r['practice_weekends']}"
+            (rows[0]['name'], '    /    '.join(practice_text(r)
                                                for r in rows)) for rows in practice.values()])
         for key, name in self.names.items():
             self.driver.addItem(name, key)
@@ -164,3 +275,5 @@ class DriverForm(QWidget):
         self.recent.setText('Recent results, latest first     ' + '   ·   '.join(finishes))
         display_rows(self.events, [weekend(event, self.names) for event in reversed(events)])
         self.events.scrollToTop()
+        self.recent.setVisible('windows' not in card)
+        self.context.populate(card,self.names)
