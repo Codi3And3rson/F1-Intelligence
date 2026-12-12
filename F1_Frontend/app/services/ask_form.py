@@ -83,7 +83,8 @@ def quick(root, folder, event):
         return dict(result, ranking=[names[d] for d in ranking])
     entries = [Entry(driver, team) for driver, team in seats]
     seed, samples = 42 + (event['id'] or 0), 8192
-    wins = baseline(entries, model, 'recent', seed, samples, False)[:, 0]
-    rows = [dict(driver=e.driver, name=names[e.driver], team=e.team, win_probability=float(win))
-            for e, win in zip(entries, wins)]
+    positions = baseline(entries, model, 'recent', seed, samples, False)
+    rows = [dict(driver=e.driver, name=names[e.driver], team=e.team, win_probability=float(row[0]),
+                 podium_probability=float(row[:3].sum()))
+            for e, row in zip(entries, positions, strict=True)]
     return dict(result, assumption='announced season lineup', seed=seed, samples=samples, rows=rows)

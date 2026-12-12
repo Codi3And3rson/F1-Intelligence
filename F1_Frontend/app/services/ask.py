@@ -3,21 +3,22 @@ from http.client import HTTPConnection, HTTPException
 import json
 import os
 from pathlib import Path
-import re
+import math
 import sys
 
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.services.ask_evidence import Unavailable, opener, readiness, saved
+from app.services.ask_evidence import Unavailable, readiness, saved
+from app.services.ask_context import OPT_IN, clarify, intent, resolve
 from app.services.ask_form import quick
 
 
-ROUTE = """Translate the question to one JSON object only. For a first race winner
-query or season opener use resolve_event. Example: Who wins the first race of the 2031 season? -> {"action":"resolve_event","year":2031}. Extract the requested year.
-For 'Use what we have' or 'Use what we have now' use {"action":"quick_estimate"}.
-For anything else use {"action":"unsupported"}. No extra fields, tools or predictions."""
-OPT_IN = re.compile(r'use what we have(?: now)?[.!]?', re.I)
+ROUTE = """Translate to one JSON object only. Any race question, named event, round number,
+race switch or season opener (including winner and podium questions) is resolve_event.
+Example: What about round two? Season 2031 -> {"action":"resolve_event","year":2031}
+Use the supplied season as an integer. For 'Use what we have' or 'Use what we have now'
+use {"action":"quick_estimate"}. Otherwise use {"action":"unsupported"}. No extra fields."""
 REJECT = 'Unsupported or invalid model reply. No action taken.'
 
 
@@ -62,29 +63,33 @@ def decode(raw):
     raise Unavailable(REJECT)
 
 
-def route(question, prior, ask):
-    obj = decode(ask(ROUTE, question))
-    if OPT_IN.fullmatch(question):
-        if obj != {'action': 'quick_estimate'}:
-            raise Unavailable(REJECT)
-        if not prior:
-            raise Unavailable('Ask about a season opener first.')
-        return prior['year'], True
-    years = re.findall(r'\b\d{4}\b', question)
-    if len(years) != 1 or not re.search(r'\b(first race|season opener|opening race|round (one|1))\b', question, re.I):
-        raise Unavailable('Please specify one season and its opening race.')
-    year = int(years[0])
-    if type(obj.get('year')) is not int or obj != {'action': 'resolve_event', 'year': year}:
+def authorize(question, season, opted, ask):
+    expected = dict(action='quick_estimate') if opted else dict(action='resolve_event', year=season)
+    prompt = question if opted else f'{question}\nSeason {season}'
+    obj = decode(ask(ROUTE, prompt))
+    if obj != expected or (not opted and type(obj.get('year')) is not int):
         raise Unavailable(REJECT)
-    return year, False
 
 
-def leaders(rows):
+def leaders(rows, metric):
+    def name(row):
+        return row.get('name') or row['driver'].replace('-', ' ').title()
+
+    if metric == 'podium':
+        if not any('podium_probability' in r for r in rows):
+            return 'This report only has winner odds. Podium probabilities are unavailable.'
+        values = [r.get('podium_probability') for r in rows]
+        if (not all(type(p) in (float, int) and r['win_probability'] <= p <= 1
+                    for r, p in zip(rows, values)) or not math.isclose(sum(values), 3, abs_tol=1e-8)):
+            return 'This report has incomplete or invalid podium probabilities.'
+        best = sorted(rows, key=lambda r: r['podium_probability'], reverse=True)[:3]
+        chances = [f"{name(r)} ({r['podium_probability']:.2%})" for r in best]
+        return 'Highest podium chances (finish 1st–3rd): ' + ', '.join(chances) + '.'
+
     first, second = sorted(rows, key=lambda r: r['win_probability'], reverse=True)[:2]
 
     def label(row):
-        name = row.get('name') or row['driver'].replace('-', ' ').title()
-        return f"{name} ({row['win_probability']:.2%})"
+        return f"{name(row)} ({row['win_probability']:.2%})"
 
     return f'Top pick {label(first)}. Closest contender {label(second)}.'
 
@@ -102,41 +107,65 @@ def explain(ask, context, choices):
 
 
 def answer(question, prior, root, folder, ask=chat):
-    year, opted = route(question.strip(), prior, ask)
-    event = opener(root, year)
+    question = question.strip()
+    prior = prior or {}
+    state, follow = intent(question, prior)
+    season, metric = state['season'], state['metric']
+    opted = bool(OPT_IN.fullmatch(question))
+    previous = prior.get('event')
+    if opted or follow:
+        if not previous:
+            raise Unavailable(clarify(season))
+        if opted:
+            if not prior.get('offer'):
+                raise Unavailable('No estimate is pending for this race.')
+            authorize(question, season, True, ask)
+        event = resolve(root, season, f"Round {previous['round']}")
+    else:
+        previous_round = previous['round'] if previous and previous['year'] == season else prior.get('previous_round')
+        event = resolve(root, season, question, previous_round)
+        authorize(question, season, False, ask)
     event['id'], missing = readiness(folder / 'Dot-Source-Intake', event)
-    title = f"{event['name']} · {event['date']}"
-    if opted:
-        if prior != event:
-            raise Unavailable('The event changed. Ask about the opener again.')
-        result = quick(root, folder, event)
+    if (opted or follow) and event != previous:
+        raise Unavailable('The event changed. ' + clarify(season))
+    state['event'] = event
+    missing_text = ', '.join(missing)
+    title = f"{event['name']} · Round {event['round']} · {event['date']}"
+    cached = prior.get('estimate') if follow else None
+    if opted or cached:
+        result = quick(root, folder, event) if opted else cached
+        if result['event'] != event:
+            raise Unavailable(clarify(season))
+        state['estimate'] = result
         lines = [f'Quick Estimate · {title}']
         if 'rows' in result:
-            lines += [leaders(result['rows']),
+            lines += [leaders(result['rows'], metric),
                       f"Assumption: all {len(result['rows'])} announced season drivers race. No event entries were used."]
         else:
             lines += ['No complete matched lineup. Recent-form ranking only, without race odds.',
                       ' · '.join(f'{i}. {name}' for i, name in enumerate(result['ranking'][:5], 1))]
         if missing:
-            lines.append('Unverified: ' + ' and '.join(missing) + '.')
+            lines.append('Unverified: ' + missing_text + '.')
         lines += [f"F1DB {result['revision']} · {result['races']} races through {result['through']} (CC BY 4.0).",
                   'Excluded grid, qualifying, practice, weather and tyres. Outside benchmark scoring.',
                   explain(ask, 'Recent form only. ' + lines[1], dict(
                       a='Recent finishes carry more weight than older results.',
                       b='Driver form excludes separate team and circuit adjustments.'))]
-        return dict(text='\n'.join(lines), estimate=result)
+        return dict(text='\n'.join(lines), state=state, store=opted)
     report = saved(folder / 'log', event)
     if report:
         inputs = ', '.join(f"{key} {report['inputs'][key]['revision']}" for key in ('schedule', 'roster', 'history'))
-        return dict(text='\n'.join([f'Saved pre-weekend forecast · {title}', leaders(report['methods']['engine']),
-                                    f"Engine inputs: {inputs}. Trained through {report['training_through']}.",
-                                    explain(ask, 'Saved pre-weekend engine forecast.',
-                                            dict(a='Starting positions were excluded.', b='Win chances depend on the logged field.'))]))
+        lines = [f'Saved pre-weekend forecast · {title}', leaders(report['methods']['engine'], metric),
+                 f"Engine inputs: {inputs}. Trained through {report['training_through']}.",
+                 explain(ask, 'Saved pre-weekend engine forecast.',
+                         dict(a='Starting positions were excluded.', b='Win chances depend on the logged field.'))]
+        return dict(state=state, text='\n'.join(lines))
     lines = [title, 'No eligible saved forecast.']
     if missing:
-        lines.append('Missing verified inputs: ' + ' and '.join(missing) + '.')
-    lines.append('Choose “Use what we have” for a separate recent-form Quick Estimate.')
-    return dict(text='\n'.join(lines), pending=event)
+        lines.append('Missing verified inputs: ' + missing_text + '.')
+    state['offer'] = True
+    lines.append(f"Choose “Estimate {event['name']}” for a recent-form {metric} estimate.")
+    return dict(text='\n'.join(lines), state=state)
 
 
 if __name__ == '__main__':

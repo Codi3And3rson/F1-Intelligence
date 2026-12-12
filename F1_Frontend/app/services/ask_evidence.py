@@ -29,7 +29,7 @@ def instant(value):
     return dt.astimezone(timezone.utc)
 
 
-def opener(root, year):
+def calendar(root, year):
     matches = []
     for row in read(root / 'MANIFESTS/F1-SRC-005.json'):
         if row['status'] != 'VERIFIED' or not Path(row['local_path']).name.startswith(f'{year}_calendar_venues_'):
@@ -38,11 +38,9 @@ def opener(root, year):
         if not path.is_relative_to(root.resolve()):
             raise Unavailable('Invalid calendar path.')
         for race in json.loads(verified(path, row['sha256']))['races']:
-            if race['round'] == 1 and date.fromisoformat(race['race_date']).year == year:
-                matches.append(dict(year=year, name=race['event'], date=race['race_date']))
-    if len(matches) != 1:
-        raise Unavailable('Ambiguous season opener.' if matches else 'No verified season opener in the local calendar.')
-    return matches[0]
+            if date.fromisoformat(race['race_date']).year == year:
+                matches.append(dict(year=year, round=race['round'], name=race['event'], date=race['race_date']))
+    return matches
 
 
 def readiness(folder, event):
@@ -51,7 +49,7 @@ def readiness(folder, event):
         inputs = read(path)['inputs']
         identity = inputs['event_id']
         mapping = identity['mapping']
-        if (mapping['year'], mapping['round'], mapping['race_date']) == (event['year'], 1, event['date']):
+        if (mapping['year'], mapping['round'], mapping['race_date']) == (event['year'], event['round'], event['date']):
             matches.append(inputs)
     if len(matches) > 1:
         raise Unavailable('Ambiguous event mapping in the local intake.')
@@ -67,7 +65,7 @@ def readiness(folder, event):
         fields = dict(re.findall(r'^(\w+): ([^\r\n]+)', raw, re.M))
         event_id = identity['event_id']
         if (type(event_id) is not int or event_id <= 0 or fields['id'] != str(event_id)
-                or fields['date'] != event['date'] or fields['round'] != '1'
+                or fields['date'] != event['date'] or fields['round'] != str(event['round'])
                 or fields['grandPrixId'] != identity['mapping']['grand_prix_id']):
             raise Unavailable('Conflicting event identity.')
     else:

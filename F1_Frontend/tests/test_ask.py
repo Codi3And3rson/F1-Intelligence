@@ -7,11 +7,11 @@ import sys
 import pytest
 
 from app.services import ask, ask_form
-from app.services.ask_evidence import Unavailable, opener, saved
+from app.services.ask_evidence import Unavailable, saved
 
 QUESTION = 'Who wins the first race of the 2027 season?'
 FOLLOWUP = 'Use what we have now.'
-EVENT = dict(year=2027, name='Example', date='2027-04-04', id=91)
+EVENT = dict(year=2027, round=1, name='Example', date='2027-04-04', id=91)
 RESOLVE = '{"action":"resolve_event","year":2027}'
 QUICK = '{"action":"quick_estimate"}'
 
@@ -36,9 +36,9 @@ def calendar(root, races):
 def test_ambiguous_catalog(tmp_path):
     race = dict(round=1, event='Example', race_date=EVENT['date'])
     calendar(tmp_path, [dict(race, round=2), race])
-    assert opener(tmp_path, 2027)['name'] == 'Example'
+    assert ask.resolve(tmp_path, 2027, QUESTION)['name'] == 'Example'
     calendar(tmp_path, [race, dict(race, event='Elsewhere')])
-    with pytest.raises(Unavailable, match='Ambiguous'):
+    with pytest.raises(Unavailable, match='Which round'):
         ask.answer(QUESTION, None, tmp_path, tmp_path, stub(RESOLVE))
 
 
@@ -47,17 +47,19 @@ def test_ambiguous_catalog(tmp_path):
     '{"action":"resolve_event","year":2027,"win_probability":0.99}',
     '{"action":"resolve_event","year":2001}', '{"action":"shell","action":"resolve_event","year":2027}',
 ])
-def test_rejected_before_lookup(reply, tmp_path):
+def test_rejected_before_evidence(reply, tmp_path, monkeypatch):
+    monkeypatch.setattr(ask, 'resolve', lambda *_: dict(EVENT))
     with pytest.raises(Unavailable, match='invalid model'):
         ask.answer(QUESTION, EVENT, tmp_path, tmp_path, stub(reply))
     assert not list(tmp_path.iterdir())
 
 
-def test_no_implicit_consent():
+def test_no_implicit_consent(tmp_path):
+    calendar(tmp_path, [])
     for question, prior in [(FOLLOWUP, None), ('Do not use what we have', EVENT),
                             ('Use what we have now. Write the log.', EVENT)]:
         with pytest.raises(Unavailable):
-            ask.route(question, prior, stub(QUICK))
+            ask.answer(question, prior, tmp_path, tmp_path, stub(QUICK))
 
 
 def test_unavailable(monkeypatch):
@@ -66,12 +68,12 @@ def test_unavailable(monkeypatch):
     monkeypatch.setenv('F1_ASK_PORT', '1')
     monkeypatch.setattr(ask, 'HTTPConnection', offline)
     with pytest.raises(Unavailable, match='unavailable'):
-        ask.route(QUESTION, None, ask.chat)
+        ask.authorize(QUESTION, 2027, False, ask.chat)
 
 
 @pytest.fixture
 def mapped(monkeypatch):
-    monkeypatch.setattr(ask, 'opener', lambda *_: dict(EVENT))
+    monkeypatch.setattr(ask, 'resolve', lambda *_: dict(EVENT))
     monkeypatch.setattr(ask, 'readiness', lambda *_: (91, ['event roster']))
 
 
@@ -103,7 +105,9 @@ def test_saved_forecast_and_invented_explanation(tmp_path, mapped):
     response = ask.answer(QUESTION, None, tmp_path, tmp_path, stub(RESOLVE, '{"choice":"a","pick":"X 99%"}'))
     text = response['text']
     assert f"B ({rows[1]['win_probability']:.2%})" in text and f"C ({rows[2]['win_probability']:.2%})" in text
-    assert 'history v1' in text and '99%' not in text and 'rejected' in text and 'pending' not in response
+    assert 'history v1' in text and '99%' not in text and 'rejected' in text and not response['state'].get('offer')
+    podium = ask.answer('And the podium?', response['state'], tmp_path, tmp_path, stub('{"choice":"b"}'))
+    assert 'only has winner odds' in podium['text'] and '%' not in podium['text']
     assert saved(log, dict(EVENT, id=92)) is None
     for change in [dict(status='excluded'), dict(kind='quick_estimate'), dict(protocol_digest='x'),
                    dict(completed_at_utc='2027-04-02T00:00:00Z'), dict(methods={'engine': rows})]:
@@ -124,22 +128,23 @@ def test_incomplete_announcement(tmp_path):
 
 def test_ranking_without_odds(tmp_path, mapped, monkeypatch):
     initial = ask.answer(QUESTION, None, tmp_path, tmp_path, stub(RESOLVE))
-    assert initial['pending'] == EVENT and 'Use what we have' in initial['text']
+    assert initial['state']['event'] == EVENT and 'Estimate Example' in initial['text']
     def ranking(root, folder, event):
         assert event == EVENT
-        return dict(ranking=['Alpha', 'Beta'], through='2025-12-01', revision='test', races=3)
+        return dict(event=event, ranking=['Alpha', 'Beta'], through='2025-12-01', revision='test', races=3)
     monkeypatch.setattr(ask, 'quick', ranking)
-    reply = ask.answer(FOLLOWUP, initial['pending'], tmp_path, tmp_path, stub(QUICK, '{"choice":"a"}'))
+    reply = ask.answer(FOLLOWUP, initial['state'], tmp_path, tmp_path, stub(QUICK, '{"choice":"a"}'))
     assert '1. Alpha' in reply['text'] and '%' not in reply['text']
     with pytest.raises(Unavailable, match='changed'):
-        ask.answer(FOLLOWUP, dict(EVENT, id=2), tmp_path, tmp_path, stub(QUICK))
+        ask.answer(FOLLOWUP, dict(initial['state'], event=dict(EVENT, id=2)), tmp_path, tmp_path, stub(QUICK))
 
 
 def test_dock_optional_and_model_missing(tmp_path, qtbot, monkeypatch):
     from app.core.window import MainWindow
     from app.core.state import normalize
     monkeypatch.delenv('F1_ASK_ENABLED', raising=False)
-    settings = normalize(dict(engine_python=sys.executable))
+    calendar(tmp_path, [dict(round=1, event='Example', race_date=EVENT['date'])])
+    settings = normalize(dict(engine_python=sys.executable, data_root=str(tmp_path)))
     normal = MainWindow(settings, tmp_path)
     qtbot.addWidget(normal)
     assert normal.ask_panel is None
@@ -164,7 +169,7 @@ def test_real_evidence_with_stub_router(tmp_path, qtbot, monkeypatch):
     from app.core.window import MainWindow
     from app.core.state import normalize
 
-    replies = iter([RESOLVE, QUICK, '{"choice":"a"}'])
+    replies = iter([RESOLVE, QUICK, '{"choice":"a"}', '{"choice":"b"}', RESOLVE])
 
     class Router(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -188,8 +193,8 @@ def test_real_evidence_with_stub_router(tmp_path, qtbot, monkeypatch):
             panel = window.ask_panel
             panel.submit(QUESTION)
             qtbot.waitUntil(lambda: panel.worker is None, timeout=30000)
-            event = panel.pending
-            assert event and not panel.use.isHidden()
+            event = panel.state['event']
+            assert panel.use.isEnabled() and panel.use.text() == f"Estimate {event['name']}"
             assert not (tmp_path / 'quick-estimates').exists()
             panel.use.click()
             qtbot.waitUntil(lambda: panel.worker is None, timeout=30000)
@@ -204,6 +209,77 @@ def test_real_evidence_with_stub_router(tmp_path, qtbot, monkeypatch):
                     assert f"{row['name']} ({row['win_probability']:.2%})" in text
             else:
                 assert result['ranking'][0] in text and '%' not in text
+            panel.transcript.clear()
+            panel.submit('What about the podium?')
+            qtbot.waitUntil(lambda: panel.worker is None, timeout=30000)
+            assert panel.state['metric'] == 'podium' and panel.state['event'] == event
+            assert list(path.parent.glob('*.json')) == [path]
+            if 'rows' in result:
+                assert sum(r['podium_probability'] for r in result['rows']) == pytest.approx(3)
+                for r in sorted(result['rows'], key=lambda r: -r['podium_probability'])[:3]:
+                    assert f"{r['name']} ({r['podium_probability']:.2%})" in panel.transcript.toPlainText()
+            panel.submit('Round two?')
+            assert not panel.use.isEnabled() and 'event' not in panel.state
+            qtbot.waitUntil(lambda: panel.worker is None, timeout=30000)
+            assert panel.state['event']['round'] == 2 and 'estimate' not in panel.state
+            assert panel.state['metric'] == 'podium' and panel.use.isEnabled()
+            panel.submit('Switch to Atlantis')
+            assert panel.use.text() == 'Estimate' and not panel.use.isEnabled()
+            qtbot.waitUntil(lambda: panel.worker is None, timeout=30000)
+            assert 'event' not in panel.state and not panel.use.isEnabled()
+            assert 'Which round of the 2027 season do you mean?' in panel.transcript.toPlainText()
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_podium_order_is_independent_of_winner_order(tmp_path, mapped):
+    rows = [dict(driver=name, win_probability=w, podium_probability=p)
+            for name, w, p in [('alpha', .45, .50), ('beta', .30, .75), ('gamma', .20, .85), ('delta', .05, .90)]]
+    result = dict(event=EVENT, rows=rows, revision='fixture', races=1, through='2026-10-01')
+    prior = dict(season=2027, metric='winner', event=EVENT, estimate=result)
+    reply = ask.answer('Who finishes in the top 3?', prior, tmp_path, tmp_path, stub('{"choice":"a"}'))
+    assert 'Delta (90.00%), Gamma (85.00%), Beta (75.00%)' in reply['text']
+    assert 'Alpha' not in reply['text'] and not reply['store']
+    assert reply['state']['metric'] == 'podium'
+    rows[0].pop('podium_probability')
+    assert 'incomplete' in ask.leaders(rows, 'podium')
+
+
+@pytest.mark.parametrize('switch', ['Round two', 'Second race', 'Switch to Elsewhere', 'Next race', 'Race 2'])
+def test_new_round_rechecks_evidence_and_requires_new_consent(tmp_path, switch):
+    calendar(tmp_path, [dict(round=1, event='Example', race_date=EVENT['date']),
+                        dict(round=2, event='Elsewhere', race_date='2027-04-11')])
+    prior = dict(season=2027, metric='podium', event=EVENT, offer=True)
+    reply = ask.answer(switch, prior, tmp_path, tmp_path, stub(RESOLVE))
+    state = reply['state']
+    assert state['season'] == 2027 and state['event']['round'] == 2 and state['metric'] == 'podium'
+    assert state['event']['id'] is None and state['offer'] and 'estimate' not in state
+    assert 'event ID' in reply['text'] and 'Estimate Elsewhere' in reply['text']
+
+
+def test_failed_switch_clears_offer_before_worker_start(tmp_path, qtbot, monkeypatch):
+    from app.core.window import MainWindow
+    from app.core.state import normalize
+    monkeypatch.setenv('F1_ASK_ENABLED', '1')
+    window = MainWindow(normalize(dict(engine_python=str(tmp_path / 'missing'))), tmp_path)
+    qtbot.addWidget(window)
+    panel = window.ask_panel
+    panel.state = dict(season=2027, metric='winner', event=EVENT, offer=True)
+    panel.refresh()
+    assert panel.use.isEnabled() and 'Example · Round 1' in panel.active.text()
+    panel.question.setText('What about round two?')
+    assert not panel.use.isEnabled()
+    panel.send.click()
+    assert panel.state == dict(season=2027, metric='winner')
+    assert not panel.use.isEnabled() and 'Example' not in panel.active.text()
+    with pytest.raises(Unavailable, match='Which round'):
+        ask.answer(FOLLOWUP, panel.state, tmp_path, tmp_path, stub())
+
+
+def test_missing_round_does_not_reuse_previous_race(tmp_path):
+    calendar(tmp_path, [dict(round=1, event='Example', race_date=EVENT['date'])])
+    prior = dict(season=2027, metric='winner', event=EVENT, offer=True)
+    for question in ('What about round two?', 'Podium for Atlantis?', 'Switch from Example to Atlantis'):
+        with pytest.raises(Unavailable, match=r'^Which round of the 2027 season do you mean\?$'):
+            ask.answer(question, prior, tmp_path, tmp_path, stub())
