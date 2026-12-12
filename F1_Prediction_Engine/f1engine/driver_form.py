@@ -10,6 +10,7 @@ import json
 import sqlite3
 
 from .form_replay import replay
+from .seat_changes import attach_timeline
 
 from .data import load_races, read_source, sha256
 
@@ -229,7 +230,6 @@ def enrich(con, output, year):
                 changes[-1]['n'] += 1
         card['lineups'].sort(key=lambda x:x['first_round'])
         card['practice_only_events'] = practices[card['driver_id']]
-        card['announced_substitutions'] = None  # No announcement feed in the pinned results.
         card['windows'] = {key:window(history, limit, complete) for key, limit in
                            [('last_5', 5), ('last_10', 10), ('season', None)]}
         card['comparisons'] = list(comparisons(history))
@@ -259,6 +259,7 @@ def main():
     p.add_argument('--data-root',type=Path,required=True)
     p.add_argument('--cache',type=Path,required=True,help='Existing verified SQLite cache directory')
     p.add_argument('--out',type=Path,required=True,help='New empty output directory')
+    p.add_argument('--cards-only', action='store_true', help='Write display JSON only, without any replay')
     args=p.parse_args()
     if args.out.exists() and any(args.out.iterdir()): p.error('Output must be empty')
     expected = '07ab1ff7725546e0dccb656f374ba4503ec27d66ed4d257d377866a240d993bc'
@@ -274,23 +275,29 @@ def main():
             by_race[race].append(row)
         pairs={race:qualifying_pairs(rows) for race,rows in by_race.items()}
         driver_cards,practice_only=cards(con,pairs)
-        # Independent of the display export and its qualifying data.
-        races = load_races(db)
-        history = {}
-        for year in sorted({r.year for r in races}):
-            for events in race_events(con, {}, year).values():
-                for event in events:
-                    history[event['race_id'], event['driver_id']] = {key:event[key] for key in (
-                        'race_id','date','constructor_id','started','race_teammate_comparable',
-                        'race_teammate','race_teammate_ahead')}
-        snapshots, diagnostic = replay(races, history)
+        attach_timeline(con,driver_cards)
+        if not args.cards_only:
+            # Independent of the display export and its qualifying data.
+            races = load_races(db)
+            history = {}
+            for year in sorted({r.year for r in races}):
+                for events in race_events(con, {}, year).values():
+                    for event in events:
+                        history[event['race_id'], event['driver_id']] = {key:event[key] for key in (
+                            'race_id','date','constructor_id','started','race_teammate_comparable',
+                            'race_teammate','race_teammate_ahead')}
+            snapshots, diagnostic = replay(races, history)
     args.out.mkdir(parents=True,exist_ok=True)
     payload=dict(schema_version=2,year=2026,classification='Historical reference only; not an eligible 2027 event roster.',
                  source=source,recent_card_window='last eight driver entries',
                  qualifying_gap='200 * (teammate_ms - own_ms) / (teammate_ms + own_ms), deepest shared segment; positive is faster',
                  retirements='Conservative grouping of F1DB labels, not verified causes. Classified retirees can have numbered results.',
                  driver_cards=driver_cards, practice_only=practice_only)
-    for name,data in [('driver-cards.json',payload),('as-of-race.json',dict(source=source,snapshots=snapshots)),
+    with (args.out/'driver-cards.json').open('x',encoding='utf-8') as f:
+        json.dump(payload,f,indent=2,allow_nan=False)
+    if args.cards_only:
+        return
+    for name,data in [('as-of-race.json',dict(source=source,snapshots=snapshots)),
                       ('race-experiment.json',dict(source=source,**diagnostic))]:
         with (args.out/name).open('x',encoding='utf-8') as f: json.dump(data,f,indent=2,allow_nan=False)
     flat=[dict((k,v) for k,v in row.items() if not isinstance(v,(list,dict))) |

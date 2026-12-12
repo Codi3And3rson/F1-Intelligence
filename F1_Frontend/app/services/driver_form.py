@@ -1,5 +1,6 @@
 """Read-only adapter for the standalone driver-cards.json export."""
 from math import isfinite
+from urllib.parse import urlsplit
 
 from app.core.state import read_json
 
@@ -75,6 +76,12 @@ def load_form(path):
             validate_context(card)
         else:
             require('windows' not in card)
+    for card in cards:
+        rows = card.get('announced_substitutions')
+        if rows is not None:
+            require(isinstance(rows,list))
+            for row in rows:
+                validate_notice(row, ids)
     practice = {}
     for row in data['practice_only']:
         identity(row)
@@ -122,3 +129,33 @@ def validate_context(card):
         require(isinstance(row['teammate_id'],str))
         for key in ('qualifying','gap','race'):
             sample(row[key])
+
+
+def validate_notice(row, ids):
+    def link(url):
+        require(isinstance(url,str))
+        parsed = urlsplit(url)
+        require(parsed.scheme == 'https' and parsed.netloc in
+                ('www.formula1.com','haasf1team.com','www.haasf1team.com'))
+    constructor(row)
+    require(row['incoming_driver_id'] in ids and
+            (row['outgoing_driver_id'] is None or row['outgoing_driver_id'] in ids))
+    require(type(row['verified']) is bool and type(row['race_id']) is int and type(row['round']) is int)
+    for key in ('id','event','scope','role'):
+        require(isinstance(row[key],str) and row[key])
+    for key in ('published','supersedes','revision_published','note'):
+        require(row.get(key) is None or isinstance(row[key],str))
+    require('published' in row)
+    if row['source_url'] is not None:
+        link(row['source_url'])
+    else:
+        require(not row['verified'])
+    actual = row['actual']
+    if row['scope']=='FP1':
+        require(actual['session']=='FP1' and actual['appeared'] in (True,None))
+    else:
+        require(actual['session']=='Race' and type(actual['started']) in (bool,type(None)))
+        require(actual['status'] is None or isinstance(actual['status'],str))
+    if row.get('recap'):
+        link(row['recap']['source_url'])
+        require(all(isinstance(row['recap'][k],str) for k in ('published','fact')))

@@ -132,3 +132,33 @@ def test_recent_seats_reliability(page):
     assert ctx.form.item(2,6).text() == '2'
     assert ctx.form.item(2,5).text() == '6'
     assert ctx.form.item(2,2).text() == '16'
+
+
+@pytest.mark.skipif(not os.getenv('F1_TEST_FORM'),reason='Requires timeline export')
+def test_seat_timeline(page):
+    path = os.environ['F1_TEST_FORM']
+    if not any(c.get('announced_substitutions') for c in read_json(path)['driver_cards']):
+        pytest.skip('Earlier export')
+    page.window.settings['driver_form_path'] = path
+    form = page.form
+    form.reload()
+    form.context.setCurrentIndex(1)
+    view = form.context.timeline
+    for driver,n in [('Liam Lawson',9),('Yuki Tsunoda',4),('Rafael Câmara',4),('Ryō Hirakawa',5)]:
+        form.driver.setCurrentText(driver)
+        assert view.isVisible() and view.grid.rowCount()==n
+        assert view.source.isEnabled()
+    assert 'FP1 · Not available' == view.grid.item(4,4).text()
+    assert view.recap.isVisible() and 'one lap' in view.detail.text()
+    assert 'Started · P10' in view.grid.item(3,4).text()
+    assert view.grid.item(2,3).text()=='FP1'
+    form.driver.setCurrentText('Rafael Câmara')
+    assert 'Started · P16' in view.grid.item(1,4).text()
+    view.grid.setCurrentCell(0,0)
+    assert 'date only' in view.detail.text()
+    form.driver.setCurrentText('Liam Lawson')
+    assert 'Racing Bulls' in view.grid.item(8,1).text()
+    assert 'Red Bull' in view.grid.item(3,1).text()
+    assert 'reserve duties' in view.detail.text()
+    form.driver.setCurrentText('Alexander Albon')
+    assert form.context.seat_views.currentIndex()==1 and not view.rows

@@ -101,3 +101,8 @@ count classified comparisons, while the median gap uses timed pairs. A positive
 gap means the selected driver was faster. Practice-only drivers are grouped by
 driver ID with weekend counts for each constructor. Set `F1_TEST_FORM` to the
 local JSON path to include the pinned export in frontend tests.
+
+In Teams and seats, select a Seat Change Timeline row to see its publication
+evidence and open the original announcement. Stints and lineups remains
+available next to the timeline. The dated team recap for Las Vegas is
+separate from the pinned results. Older exports retain their lineup view.

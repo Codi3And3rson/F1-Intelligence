@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.components.widgets import button, label, table
+from app.components.seat_timeline import SeatTimeline
 from app.services.driver_form import VERSION, load_form
 
 NA = 'Not available'
@@ -96,8 +97,11 @@ class ContextTabs(QTabWidget):
             column.addWidget(label(title, 'subheading'))
             column.addWidget(view, 1)
             columns.addLayout(column, size)
-        self.add_page('Teams and seats', [self.latest, seats, self.practice, label('Announced substitutions · Not available in F1DB results. '
-                                            'Lineups show recorded entries, including non-starts.')])
+        self.seat_views = QTabWidget()
+        self.timeline = SeatTimeline()
+        self.seat_views.addTab(self.timeline, 'Seat Change Timeline')
+        self.seat_views.addTab(seats, 'Stints and lineups')
+        self.add_page('Teams and seats', [self.latest, self.seat_views, self.practice])
         self.reliability = table(['Window','Starts','Retired','Mechanical','Incident','Unknown cause','Unresolved status'])
         self.reasons = table(['Round','Constructor','Result','Category','Source label'])
         self.add_page('Reliability', [self.reliability, label('Retirements and unresolved results', 'subheading'),
@@ -118,7 +122,7 @@ class ContextTabs(QTabWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         for w in widgets:
-            layout.addWidget(w, 1 if isinstance(w,QTableWidget) or type(w) is QWidget else 0)
+            layout.addWidget(w, 1 if isinstance(w,(QTableWidget,QTabWidget)) else 0)
         self.addTab(page, name)
 
     def populate(self, card, names):
@@ -154,7 +158,9 @@ class ContextTabs(QTabWidget):
         display_rows(self.lineups, [(span(s),team(s['constructor_id']),'  /  '.join(names.get(d,d) for d in s['drivers']))
                                     for s in card['lineups']])
         practice = '    ·    '.join(f"R{r['round']} {team(r['constructor_id'])}" for r in card['practice_only_events'])
-        self.practice.setText('Practice without a race entry    ' + (practice or 'None recorded'))
+        self.timeline.populate(card,names)
+        self.seat_views.setCurrentIndex(0 if self.timeline.rows else 1)
+        self.practice.setText('F1DB practice without a race entry    ' + (practice or 'None recorded'))
         categories = {'mechanical_label':'Mechanical','incident_label':'Incident',
                       'other_or_unknown_retirement':'Unknown cause','unresolved_status':'Unresolved status'}
         display_rows(self.reasons, [(f"R{e['round']}",team(e['constructor_id']),e['status'],

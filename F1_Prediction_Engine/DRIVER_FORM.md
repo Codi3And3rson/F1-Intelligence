@@ -42,3 +42,24 @@ Each pair reads baseline → variant. Fewer than five previous starts defines a 
 Only the full-field row scores the Grand Prix winner. Within each group, normalize the simulated win probabilities across group members and score the highest-finishing member when two or more are present. Rank MAE uses full-field expected positions against recorded result order, including retirements. Average absolute errors within race, then weight races equally. Group scores have different field sizes and cannot be compared across groups.
 
 The variant modestly improved full-field log loss, picked one fewer winner and increased rank error. Transfer results worsened on all three metrics. Five rookie winner comparisons are too few to generalize. A same-team comparison does not isolate driver skill from strategy or car differences. Keep this experimental.
+
+## Seat Change Timeline
+
+Run the generator with `--cards-only` to refresh driver-cards.json in a new empty directory without running the diagnostic. The dated announcement ledger is [seat_changes.json](f1engine/seat_changes.json). It contains 18 records from 12 dated sources. Multiple records can share a source, and one notice can be visible on both drivers’ cards. A continuation keeps the originally displaced driver where the announcement identifies that seat. An unknown or unchanged predecessor is null. No explicit corrections were identified in these sources.
+
+* Lawson’s opening row links the season announcement to the first observed race for context only. The next eight rows cover two constructors at Zandvoort, Monza, Madrid and Baku. Different weekends are separate notices.
+* Hirakawa has FP1 assignments in Austria, Hungary, Mexico and Las Vegas. A separate Saturday announcement in Mexico covers FP3, qualifying and the race. The race column checks the start, not every intermediate session. Câmara has four race assignments from São Paulo to Abu Dhabi. The São Paulo notice identifies Ocon as the departing driver. Hirakawa was the previous weekend’s substitute.
+* Race observations use the existing start rule. Practice observations require an exact F1DB race, driver, constructor and FP1 result. Las Vegas has no FP1 rows for any driver in v2026.23.0. The [Haas recap](https://www.haasf1team.com/news/las-vegas-grand-prix-practice-recap-1) independently reports one lap for Hirakawa. It is displayed separately and does not alter F1DB participation counts.
+
+### Research lookup
+
+```python
+from datetime import datetime, timezone
+from f1engine.seat_changes import as_of
+
+notices = as_of(1168, datetime(2026, 10, 31, 14, 59, tzinfo=timezone.utc))
+```
+
+This returns only the earlier Mexico FP1 notice. A cutoff must be timezone-aware. The lookup reads only the announcement ledger. It returns partial assignments, never results, recaps or an eligibility list. Timestamps are the publication precision shown by the cited source. The complete minute or second must have elapsed. Exclude season-only context, unverified items, missing evidence and date-only items such as the November 4 Haas release. No publication clock is inferred from event dates.
+
+Append a correction with a distinct id, supersedes pointing to its predecessor, and revision_published giving the independently supported revision time. Retain the original text and publication evidence. An eligible correction suppresses its predecessor only from that point forward. Unknown revision times cannot displace earlier evidence. This lookup has no forecast, Quick Estimate or benchmark caller.
