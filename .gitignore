@@ -8,6 +8,8 @@
 !/F1_Frontend/.gitignore
 !/F1_Frontend/*.md
 !/F1_Frontend/main.py
+!/F1_Frontend/desktop.pyw
+!/F1_Frontend/install.ps1
 !/F1_Frontend/launch.cmd
 !/F1_Frontend/setup.cmd
 !/F1_Frontend/requirements.txt

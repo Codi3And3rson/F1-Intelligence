@@ -283,3 +283,64 @@ def test_missing_round_does_not_reuse_previous_race(tmp_path):
     for question in ('What about round two?', 'Podium for Atlantis?', 'Switch from Example to Atlantis'):
         with pytest.raises(Unavailable, match=r'^Which round of the 2027 season do you mean\?$'):
             ask.answer(question, prior, tmp_path, tmp_path, stub())
+
+
+PAIR = 'Who wins the opener, then find out who’s most likely to podium in round two?'
+
+
+@pytest.mark.parametrize('missing', [False, True])
+def test_pair_consent_and_fresh_lookup(tmp_path, monkeypatch, missing):
+    races = [dict(round=1, event='Bahrain', race_date=EVENT['date']),
+             dict(round=2, event='Saudi Arabia', race_date='2027-04-11')]
+    calendar(tmp_path, races)
+    calls = []
+
+    def estimate(root, folder, event):
+        calls.append(event['round'])
+        return dict(event=event, revision='test', races=10, through='2026-12-01',
+                    ranking=[event['name']])
+
+    monkeypatch.setattr(ask, 'quick', estimate)
+    prompt = ask.answer(PAIR, {}, tmp_path, tmp_path, stub())
+    assert prompt['text'] == 'I can check the opener’s winner and round two’s podium chances. Which season?'
+    first = ask.answer('2027', prompt['state'], tmp_path, tmp_path, stub(RESOLVE))
+    assert 'Estimate Bahrain' in first['text'] and not calls
+    assert first['state']['metric'] == 'winner' and 'next' not in first['state']
+    result = ask.answer(FOLLOWUP, first['state'], tmp_path, tmp_path, stub(QUICK, '{"choice":"a"}'))
+    assert result['state']['next'] == 'Next: Saudi Arabia podium' and not result['state'].get('offer')
+    if missing:
+        calendar(tmp_path, races[:1])
+    second = ask.answer(result['state']['next'], result['state'], tmp_path, tmp_path, stub(RESOLVE))
+    assert 'Bahrain' not in second['text'] and calls == [1]
+    state = second['state']
+    assert 'estimate' not in state and 'next' not in state and state['metric'] == 'podium'
+    if missing:
+        assert 'local calendar' in second['text'] and 'event' not in state and 'offer' not in state
+        with pytest.raises(Unavailable):
+            ask.answer(FOLLOWUP, state, tmp_path, tmp_path, stub())
+    else:
+        assert 'Estimate Saudi Arabia' in second['text'] and state['offer']
+        final = ask.answer(FOLLOWUP, state, tmp_path, tmp_path, stub(QUICK, '{"choice":"a"}'))
+        assert calls == [1, 2] and final['store'] and 'Bahrain' not in final['text']
+
+
+@pytest.mark.parametrize('text,prior', [(PAIR, {'season': 2027}), (PAIR.replace('opener', '2027 opener'), {})])
+def test_known_year_pair(tmp_path, text, prior):
+    calendar(tmp_path, [dict(round=1, event='Bahrain', race_date=EVENT['date'])])
+    reply = ask.answer(text, prior, tmp_path, tmp_path, stub(RESOLVE))
+    assert reply['state']['pending'] and 'Estimate Bahrain' in reply['text']
+
+
+def test_changed_year_drops_pair_before_io(tmp_path, qtbot, monkeypatch):
+    from app.core.window import MainWindow
+    from app.core.state import normalize
+    monkeypatch.setenv('F1_ASK_ENABLED', '1')
+    window = MainWindow(normalize(dict(engine_python=str(tmp_path / 'missing'))), tmp_path)
+    qtbot.addWidget(window)
+    panel = window.ask_panel
+    panel.state = dict(season=2027, metric='winner', event=EVENT, pending=True,
+                       estimate={'rows': []}, next='Next: Saudi Arabia podium')
+    panel.refresh()
+    panel.submit('2028')
+    assert panel.state == dict(season=2028, metric='winner')
+    assert not panel.use.isEnabled() and not panel.advance.isEnabled()

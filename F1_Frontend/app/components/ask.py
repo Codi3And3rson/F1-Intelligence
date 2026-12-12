@@ -1,10 +1,13 @@
 import json
 import uuid
+import os
+
+from app.services.local_server import LocalServer
 
 from PySide6.QtCore import QProcess, QTimer
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QPlainTextEdit, QLineEdit, QPushButton, QHBoxLayout, QLabel
 
-from app.services.ask_context import OPT_IN, intent
+from app.services.ask_context import OPT_IN, intent, plan
 from app.core.state import ROOT, atomic_json
 
 
@@ -12,6 +15,7 @@ class AskPanel(QWidget):
     def __init__(self, window):
         super().__init__(window)
         self.host = window
+        self.server = LocalServer()
         self.state = {}
         self.worker = None
         self.setMinimumWidth(330)
@@ -27,6 +31,9 @@ class AskPanel(QWidget):
         self.use = QPushButton()
         self.use.clicked.connect(lambda: self.submit('Use what we have now.'))
         layout.addWidget(self.use)
+        self.advance = QPushButton()
+        self.advance.clicked.connect(lambda: self.submit(self.advance.text()))
+        layout.addWidget(self.advance)
         row = QHBoxLayout()
         self.question = QLineEdit()
         self.question.setMaxLength(300)
@@ -47,6 +54,10 @@ class AskPanel(QWidget):
         race = f"{event['name']} · Round {event['round']}" if event else 'No race selected'
         self.active.setText(f"{race} · {season or 'Season unknown'} · {metric}")
         offer = event and self.state.get('offer') and not self.question.text().strip()
+        label = self.state.get('next')
+        self.advance.setVisible(bool(label))
+        self.advance.setText(label or '')
+        self.advance.setEnabled(bool(label) and self.worker is None and not self.question.text().strip())
         self.use.setText(f"Estimate {event['name']}" if offer else 'Estimate')
         self.use.setEnabled(bool(offer) and self.worker is None)
 
@@ -59,7 +70,14 @@ class AskPanel(QWidget):
         if not (follow or OPT_IN.fullmatch(text)):
             # Drop the event, cached probabilities and consent before any I/O.
             previous = prior.get('event')
+            leg = plan(text, prior)
+            if leg:
+                selection['metric'] = 'podium' if leg == 'second' else 'winner'
             prior = dict(selection)
+            if leg == 'second':
+                prior['next'] = self.state['next']
+            elif leg == 'opener' and self.state.get('await_year'):
+                prior['await_year'] = True
             if previous and previous['year'] == selection['season']:
                 prior['previous_round'] = previous['round']
             self.state = selection
@@ -67,7 +85,10 @@ class AskPanel(QWidget):
         engine = self.host.engine
         try:
             exe = engine.interpreter()
-        except FileNotFoundError as exc:
+            if 'F1_ASK_SERVER' in os.environ and not (
+                    plan(text, prior) == 'opener' and not selection['season']):
+                self.server.start()
+        except OSError as exc:
             self.transcript.appendPlainText(str(exc))
             return
         self.transcript.appendPlainText('You · ' + text.strip())
@@ -79,7 +100,7 @@ class AskPanel(QWidget):
         timeout = QTimer(process)
         timeout.setSingleShot(True)
         timeout.timeout.connect(process.kill)
-        timeout.start(110000)
+        timeout.start(155000 if 'F1_ASK_SERVER' in os.environ else 110000)
         process.start(exe, ['-I', '-B', str(ROOT / 'app/services/ask.py')])
         process.write(json.dumps(dict(question=text, prior=prior, engine=str(engine.root),
                                       root=engine.settings['data_root'])).encode())
@@ -125,3 +146,4 @@ class AskPanel(QWidget):
             worker = self.worker
             worker.kill()
             worker.waitForFinished(2000)
+        self.server.stop()

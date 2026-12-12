@@ -58,7 +58,15 @@ Windows startup/tray/file associations, the full theme matrix, high-DPI/multi-mo
 
 Qt/PySide6 and dependencies have their own distribution licensing obligations. Review before distributing binaries commercially.
 
-## Optional Ask F1 Intelligence prototype
+## Local Windows installation
+
+Use the existing Python environments and shared verified engine cache. Prepare an untracked JSON file outside the checkout with absolute paths for `pythonw` (frontend), `engine_python`, `cache`, `data`, `replays` and a fresh `profile` directory. Optional keys `server`, `model` and `evidence` point to the local Vulkan llama-server executable, Qwen GGUF and prospective folder.
+
+Run `./install.ps1 -Configuration <file> -Preview` from this directory to list files and sizes. Omit `-Preview` to install tracked runtime sources from the current checkout under LocalAppData/Programs and create the F1 Intelligence desktop shortcut. Existing installs and shortcuts are refused. Keep the shared environments and data available. The installation uses its own local.json and creates settings only on first launch.
+
+Choose **View > Ask F1 Intelligence** (Ctrl+Shift+A). The desktop launcher leaves Qwen off until needed and stops its server on exit. Try “Who wins the opener, then find out who’s most likely to podium in round two?” Supply the year if prompted. After the first result, choose **Next** to check round two. Each missing forecast needs its own estimate approval. A new season clears the previous race and queued action.
+
+## Optional Ask F1 Intelligence in a source checkout
 
 The dock is disabled by default. Start a local llama.cpp server on IPv4 loopback only, verify its loaded model, then launch the frontend with these process environment variables set.
 
@@ -72,6 +80,6 @@ Ask “What about the podium?” to see the highest chances of finishing in the 
 
 Quick Estimates use the existing recent-form baseline, 8,192 samples, seed 42 plus the verified event ID (42 if unavailable), and verified F1DB history through the reviewed release before the race. The parser requires the local announcement's declared seat count, two drivers per team and unique matches to historical drivers. A missing or unmatched lineup yields a historical driver ranking only. The season field is an assumption. These exploratory estimates are uncalibrated.
 
-Qwen translates a single question and can select an explanation from app-supplied sentences. The worker validates the action, season and explicit consent. It never executes model text. The dock writes only separate `quick-estimates` JSON in the profile. These records have no scoring path. Chat history is in memory. The app does not manage the model server.
+Qwen translates a single question and can select an explanation from app-supplied sentences. The worker validates the action, season and explicit consent. It never executes model text. The dock writes only separate `quick-estimates` JSON in the profile. These records have no scoring path. Chat history is in memory. In source mode the server is externally managed.
 
 Run `python -m pytest tests/test_ask.py` for offline checks. The optional two-turn Qt integration uses a stub HTTP router and real evidence when `F1_TEST_ASK_EVIDENCE`, `F1_TEST_DATA`, `F1_TEST_ENGINE` and the usual `F1_TEST_PYTHON` are configured.

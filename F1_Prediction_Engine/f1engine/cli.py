@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import argparse,json,datetime,uuid,time
 from dataclasses import asdict
@@ -100,7 +101,7 @@ def main(argv=None):
     config=Config(**artifact['config']) if artifact else Config()
     if args.command=='evaluate' and artifact is None:p.error('evaluate requires --calibration')
     if args.command in ('calibrate','inspect') and artifact is not None:p.error('--calibration is not used by this command')
-    db,prov=read_source(args.data_root,HOME/'cache',args.version);races=load_races(db)
+    db,prov=read_source(args.data_root,Path(os.getenv('F1_ENGINE_CACHE', HOME/'cache')),args.version);races=load_races(db)
     if artifact is not None and args.command=='backtest':validate_application(artifact,prov,args.stage,args.from_year)
     if args.command=='predict':
         req,entries=load_request(args.request)

@@ -1,6 +1,7 @@
 """Read-only, post-forecast comparison with F1DB classification display order."""
 from contextlib import closing
 from hashlib import file_digest
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -12,7 +13,7 @@ def cached_history(report, engine_root):
     archive = source.get('sha256')
     if not isinstance(archive, str) or not re.fullmatch('[a-f0-9]{64}', archive):
         raise ValueError('No verified cache reference. Load local history to compare.')
-    db = Path(engine_root).resolve() / 'cache' / (archive + '.sqlite')
+    db = Path(os.getenv('F1_ENGINE_CACHE', Path(engine_root).resolve() / 'cache')) / (archive + '.sqlite')
     if not db.is_file():
         raise ValueError('No cached classification for this release. Load local history to compare.')
     with db.open('rb') as stream:

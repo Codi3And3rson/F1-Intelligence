@@ -55,7 +55,10 @@ class MainWindow(QMainWindow):
         if os.getenv('F1_ASK_ENABLED') == '1':
             from app.components.ask import AskPanel
             self.ask_panel = AskPanel(self)
-            self.dock('Ask F1 Intelligence', self.ask_panel, Qt.DockWidgetArea.RightDockWidgetArea, 'ask-f1')
+            ask_dock = self.dock('Ask F1 Intelligence', self.ask_panel, Qt.DockWidgetArea.RightDockWidgetArea, 'ask-f1')
+            if 'F1_ASK_SERVER' in os.environ:
+                ask_dock.hide()
+                ask_dock.toggleViewAction().setShortcut('Ctrl+Shift+A')
         self.make_menus();self.tray=QSystemTrayIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon),self);self.tray.setToolTip('F1 Intelligence');menu=QMenu(self);menu.addAction('Restore',self.restore_window);menu.addAction('Exit',self.exit_app);self.tray.setContextMenu(menu);self.tray.activated.connect(lambda reason:self.restore_window() if reason==QSystemTrayIcon.ActivationReason.DoubleClick else None)
         self.autosave=QTimer(self);self.autosave.timeout.connect(self.save_recovery);self.clock=QTimer(self);self.clock.timeout.connect(self.update_task);self.clock.start(1000);self.apply_settings(settings,initial=True)
         self.reset_docks()

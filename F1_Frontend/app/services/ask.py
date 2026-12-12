@@ -10,7 +10,7 @@ if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.services.ask_evidence import Unavailable, readiness, saved
-from app.services.ask_context import OPT_IN, clarify, intent, resolve
+from app.services.ask_context import OPT_IN, SEASON_PROMPT, clarify, intent, plan, resolve
 from app.services.ask_form import quick
 
 
@@ -110,7 +110,17 @@ def answer(question, prior, root, folder, ask=chat):
     question = question.strip()
     prior = prior or {}
     state, follow = intent(question, prior)
-    season, metric = state['season'], state['metric']
+    leg = plan(question, prior)
+    season = state['season']
+    if leg == 'opener':
+        if not season:
+            return dict(text=SEASON_PROMPT, state=dict(await_year=True))
+        state.update(metric='winner', pending=True)
+        question = 'Who wins the season opener?'
+    elif leg == 'second':
+        state['metric'] = 'podium'
+        question = 'Who is most likely to podium in round two?'
+    metric = state['metric']
     opted = bool(OPT_IN.fullmatch(question))
     previous = prior.get('event')
     if opted or follow:
@@ -120,10 +130,18 @@ def answer(question, prior, root, folder, ask=chat):
             if not prior.get('offer'):
                 raise Unavailable('No estimate is pending for this race.')
             authorize(question, season, True, ask)
+        if prior.get('pending'):
+            state['pending'] = True
         event = resolve(root, season, f"Round {previous['round']}")
     else:
         previous_round = previous['round'] if previous and previous['year'] == season else prior.get('previous_round')
-        event = resolve(root, season, question, previous_round)
+        try:
+            event = resolve(root, season, question, previous_round)
+        except Unavailable:
+            if leg != 'second':
+                raise
+            return dict(state=state, text=f'Cannot identify round two for {season}. '
+                        'The local calendar is missing, ambiguous or unverifiable. No podium odds shown.')
         authorize(question, season, False, ask)
     event['id'], missing = readiness(folder / 'Dot-Source-Intake', event)
     if (opted or follow) and event != previous:
@@ -132,6 +150,16 @@ def answer(question, prior, root, folder, ask=chat):
     missing_text = ', '.join(missing)
     title = f"{event['name']} · Round {event['round']} · {event['date']}"
     cached = prior.get('estimate') if follow else None
+    def completed(lines, store=False):
+        if state.get('pending'):
+            try:
+                name = resolve(root, season, 'Round 2')['name']
+            except Unavailable:
+                name = 'round two'
+            state['next'] = f'Next: {name} podium'
+            lines.append(state['next'])
+        return dict(text='\n'.join(lines), state=state, store=store)
+
     if opted or cached:
         result = quick(root, folder, event) if opted else cached
         if result['event'] != event:
@@ -151,7 +179,7 @@ def answer(question, prior, root, folder, ask=chat):
                   explain(ask, 'Recent form only. ' + lines[1], dict(
                       a='Recent finishes carry more weight than older results.',
                       b='Driver form excludes separate team and circuit adjustments.'))]
-        return dict(text='\n'.join(lines), state=state, store=opted)
+        return completed(lines, opted)
     report = saved(folder / 'log', event)
     if report:
         inputs = ', '.join(f"{key} {report['inputs'][key]['revision']}" for key in ('schedule', 'roster', 'history'))
@@ -159,7 +187,7 @@ def answer(question, prior, root, folder, ask=chat):
                  f"Engine inputs: {inputs}. Trained through {report['training_through']}.",
                  explain(ask, 'Saved pre-weekend engine forecast.',
                          dict(a='Starting positions were excluded.', b='Win chances depend on the logged field.'))]
-        return dict(state=state, text='\n'.join(lines))
+        return completed(lines)
     lines = [title, 'No eligible saved forecast.']
     if missing:
         lines.append('Missing verified inputs: ' + missing_text + '.')
@@ -174,6 +202,10 @@ if __name__ == '__main__':
     try:
         if not os.getenv('F1_ASK_EVIDENCE'):
             raise Unavailable('Set the local evidence folder in F1_ASK_EVIDENCE.')
+        if 'F1_ASK_SERVER' in os.environ and os.getenv('F1_ASK_PORT'):
+            from app.services.local_server import wait_for_model
+            if not wait_for_model():
+                raise Unavailable('Local model unavailable. Check the model and Vulkan server in local.json.')
         reply = answer(request['question'], request['prior'], Path(request['root']), Path(os.environ['F1_ASK_EVIDENCE']))
     except Unavailable as exc:
         reply = dict(error=str(exc))

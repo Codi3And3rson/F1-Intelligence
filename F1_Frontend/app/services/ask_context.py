@@ -18,6 +18,24 @@ ORDINAL = re.compile(r'\b(first|second|third|1st|2nd|3rd|opening|next)\s+(?:race
 NUMBERS = dict(one=1, first=1, opening=1, two=2, second=2, three=3, third=3)
 
 
+PAIR = re.compile(
+    r"(?:in (?:the )?\d{4}(?: season)?,? )?who wins (?:the )?(?:\d{4} )?(?:season )?opener"
+    r"(?: (?:in|of) (?:the )?\d{4}(?: season)?)?[,?]? (?:and )?then (?:find out )?"
+    r"who(?:['’]s| is) most likely to podium in round (?:two|2)(?: in \d{4})?[?.!]?", re.I)
+SEASON_PROMPT = "I can check the opener’s winner and round two’s podium chances. Which season?"
+
+
+def plan(text, prior):
+    """Only carry a fixed second leg, never model text, odds or permission."""
+    text = ' '.join(text.split())
+    if (PAIR.fullmatch(text) and len(set(re.findall(r'\d{4}', text))) <= 1
+            or prior.get('await_year') and re.fullmatch(r'\d{4}', text)):
+        return 'opener'
+    if prior.get('next') and text.casefold() in ('next', prior['next'].casefold()):
+        return 'second'
+    return None
+
+
 def intent(text, prior):
     years = {int(y) for y in re.findall(r'\b\d{4}\b', text)}
     season = prior.get('season')
