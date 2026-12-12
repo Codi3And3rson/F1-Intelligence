@@ -246,6 +246,10 @@ class MainWindow(QMainWindow):
             if s['startup_windows']!=self.settings['startup_windows']:set_startup(s['startup_windows'])
             atomic_json(self.state_dir/'settings.json',s)
         self.settings=s;self.engine=Engine(s);apply_style(QApplication.instance(),self,s);self.toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly if s['icon_style']=='Text only' else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        if not initial:
+            form = self.pages['Driver Intelligence'].form
+            if form.isVisible():
+                form.reload()
         if s['tray'] and QSystemTrayIcon.isSystemTrayAvailable():self.tray.show()
         else:self.tray.hide()
         self.autosave.stop();

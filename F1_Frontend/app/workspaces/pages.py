@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 from app.components.widgets import label, table, fill, button, text_area
 from app.components.comparison import Comparison
+from app.components.driver_form import DriverForm
 from app.components.distribution import PositionDistribution
 from app.components.pagination import PaginatedTableModel
 from app.components.event_details import EventDetails
@@ -280,6 +281,14 @@ class Historical(QWidget):
         super().__init__()
         self.window=w;self.mode=mode;self.data=None
         l=QVBoxLayout(self);l.addWidget(label(mode,'heading'))
+        if mode == 'Driver Intelligence':
+            self.views = QTabWidget()
+            l.addWidget(self.views, 1)
+            records = QWidget()
+            self.views.addTab(records, 'Historical records')
+            self.form = DriverForm(lambda: w.settings['driver_form_path'])
+            self.views.addTab(self.form, '2026 Form')
+            l = QVBoxLayout(records)
         l.addWidget(label('Read-only F1DB source records. Source IDs are preserved; no causal attribution is implied.'))
         filters=QHBoxLayout()
         self.year=QComboBox();self.year.addItem('All seasons')

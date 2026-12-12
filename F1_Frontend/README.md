@@ -83,3 +83,18 @@ Quick Estimates use the existing recent-form baseline, 8,192 samples, seed 42 pl
 Qwen translates a single question and can select an explanation from app-supplied sentences. The worker validates the action, season and explicit consent. It never executes model text. The dock writes only separate `quick-estimates` JSON in the profile. These records have no scoring path. Chat history is in memory. In source mode the server is externally managed.
 
 Run `python -m pytest tests/test_ask.py` for offline checks. The optional two-turn Qt integration uses a stub HTTP router and real evidence when `F1_TEST_ASK_EVIDENCE`, `F1_TEST_DATA`, `F1_TEST_ENGINE` and the usual `F1_TEST_PYTHON` are configured.
+
+## Historical form for 2026
+
+In System Configuration under Driver Intelligence, choose the local
+`driver-cards.json` from the standalone 2026 driver form generator and apply
+settings. Open Driver Intelligence → 2026 Form. Reload reads a refreshed export.
+Historical records remain available independently. The optional file path stays
+in local settings. Projects and prediction requests contain no card data.
+
+The view expects F1DB v2026.23.0. Round ranges cover consecutive race entries,
+including non-starts. Recent results show up to eight entries. Qualifying duels
+count classified comparisons, while the median gap uses timed pairs. A positive
+gap means the selected driver was faster. Practice-only drivers are grouped by
+driver ID with weekend counts for each constructor. Set `F1_TEST_FORM` to the
+local JSON path to include the pinned export in frontend tests.
