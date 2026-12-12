@@ -74,7 +74,7 @@ def test_history_preserves_numbered_gaps_and_distinguishes_unknown(window):
           'results':[], 'grids':[[1,'one','team',1,'1'],[1,'three','team',3,'3'],[1,'pit','team',None,'PL']]}
     page=window.pages['Historical Explorer'];page.set_data(parse_report(data,'history'))
     page.results.selectRow(0);page.use_grid()
-    assert window.predictions.request()==request()
+    assert window.predictions.request()==dict(request(),event_id=1)
     data=deepcopy(data);data['grids'][2][4]=None
     page.set_data(data);page.results.selectRow(0);page.use_grid()
     req=window.predictions.request()

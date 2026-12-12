@@ -47,6 +47,7 @@ class MainWindow(QMainWindow):
         self.overview=Overview(self);self.predictions=Predictions(self);self.lab=Laboratory(self);self.registry=Registry(self);self.settings_page=SettingsPage(self)
         self.pages={'Command Centre':self.overview,'Prediction Centre':self.predictions,'Mathematical Laboratory':self.lab,'Data Registry':self.registry,'System Configuration':self.settings_page}
         for p in ('Driver Intelligence','Constructor Intelligence','Circuit Intelligence','Historical Explorer'):self.pages[p]=Historical(self,p)
+        self.pages['Historical Explorer'].history_loaded.connect(self.predictions.comparison.set_history)
         self.pages['Telemetry Workstation']=Future('Telemetry Workstation','Prepared workspace for synchronized speed, throttle, braking, gear and lap comparisons.',['Session-level telemetry adapter','Distance alignment and channel metadata','Verified sample rates and permissions'])
         self.pages['Race Strategy Simulator']=Future('Race Strategy Simulator','Prepared workspace for tyre stints, pit windows and scenario comparison.',['Tyre degradation model','Physical lap and race simulation','Safety-car and strategy validation'])
         self.pages['Environmental Analysis']=Future('Environmental Analysis','Prepared workspace for measured weather, reanalysis and forecast comparisons.',['Timestamped weather adapter','Source-type distinctions and historical availability','Validated environmental prediction features'])

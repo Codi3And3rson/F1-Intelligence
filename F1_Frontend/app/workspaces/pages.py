@@ -1,12 +1,13 @@
 import json
 from datetime import date
-from PySide6.QtCore import Qt, QSignalBlocker
+from PySide6.QtCore import Qt, QSignalBlocker, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLineEdit,
     QMessageBox, QProgressBar, QScrollArea, QSpinBox, QSplitter, QTabWidget,
     QTableView, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 from app.components.widgets import label, table, fill, button, text_area
+from app.components.comparison import Comparison
 from app.components.distribution import PositionDistribution
 from app.components.pagination import PaginatedTableModel
 from app.components.event_details import EventDetails
@@ -70,6 +71,10 @@ class Predictions(QWidget):
         for column,width in enumerate((180,140,85,85,110,190)):self.results.setColumnWidth(column,width)
         self.results.sortItems(4,Qt.SortOrder.AscendingOrder)
         self.report_tabs.addTab(summary,'Summary')
+        self.event_id = None
+        self.date.textChanged.connect(self.clear_event_id)
+        self.comparison = Comparison(w)
+        self.report_tabs.addTab(self.comparison, 'Comparison')
         distribution=QWidget();distribution_layout=QVBoxLayout(distribution)
         distribution_layout.addWidget(label('Position probability (%) · Brighter cells indicate higher probability. Hover a cell for its precise value.'))
         self.distribution=PositionDistribution();distribution_layout.addWidget(self.distribution)
@@ -151,6 +156,9 @@ class Predictions(QWidget):
     def remove(self):
         for r in sorted({i.row() for i in self.entries.selectedIndexes()},reverse=True):self.entries.removeRow(r)
         self.request_changed()
+    def clear_event_id(self, *_):
+        self.event_id = None
+
     def request(self,strict=True):
         rows=[]
         for i in range(self.entries.rowCount()):
@@ -165,9 +173,13 @@ class Predictions(QWidget):
             if status:entry['grid_status']=status
             rows.append(entry)
         obj={'date':self.date.text().strip(),'stage':self.stage.currentData(),'entries':rows}
+        if self.event_id is not None:
+            obj['event_id'] = self.event_id
         return validate_request(obj) if strict else obj
     def set_request(self,obj,show_editor=True):
         self.set_editor_visible(show_editor)
+        event_id = obj.get('event_id')
+        self.event_id = event_id if type(event_id) is int and event_id > 0 else None
         rows=obj.get('entries',[])
         with QSignalBlocker(self.date),QSignalBlocker(self.stage),QSignalBlocker(self.entries):
             self.date.setText(str(obj.get('date','')))
@@ -191,6 +203,7 @@ class Predictions(QWidget):
             try:self.set_request(validate_request(read_json(p)))
             except Exception as e:QMessageBox.warning(self,'Request',str(e))
     def show_report(self,obj):
+        self.comparison.set_report(obj)
         rows=obj['results'];fill(self.results,[[r['driver'],r['team'],round(100*r['win'],3),round(100*r['podium'],3),round(r['expected_position'],3),round(100*r['separate_retirement_indicator_probability'],3)] for r in rows])
         self.distribution.show_results(rows)
         request=obj.get('request',{});source=obj.get('source',{})
@@ -240,6 +253,7 @@ class Predictions(QWidget):
             item.widget().deleteLater()
 
     def clear_report(self,message='No forecast available.'):
+        self.comparison.set_report(None)
         self.results.setRowCount(0);self.distribution.clear_report();self.report_details.clear();self.details.setText(message);self.chart_key.setText(message)
         self.clear_chart()
         self.raw_source.clear()
@@ -260,6 +274,8 @@ class Laboratory(QWidget):
         fill(self.results,[[k,*[round(v[m],5) for m in ('winner_log_loss','winner_brier','ranked_probability_score','rank_mae')],round(100*v['top_pick_correct'],2)] for k,v in d['summary'].items()]);self.note.setText(f"{d.get('evaluated')} evaluated races · {d.get('from_year','unspecified')}–{d.get('to_year','unspecified')} · {d.get('stage','unspecified')} stage. {d.get('validation_scope','')}")
 
 class Historical(QWidget):
+    history_loaded = Signal(object)
+
     def __init__(self,w,mode):
         super().__init__()
         self.window=w;self.mode=mode;self.data=None
@@ -325,7 +341,9 @@ class Historical(QWidget):
 
     def set_data(self,d):
         self.data=d;current=self.year.currentText();self.year.blockSignals(True)
-        if self.mode=='Historical Explorer':self.event_details.set_metadata(d.get('event_metadata'))
+        if self.mode=='Historical Explorer':
+            self.event_details.set_metadata(d.get('event_metadata'))
+            self.history_loaded.emit(d)
         self.year.clear();self.year.addItem('All seasons')
         self.year.addItems([str(y) for y in sorted({r[1] for r in d['races']},reverse=True)])
         self.year.setCurrentText(current if self.year.findText(current)>=0 else 'All seasons')
@@ -364,7 +382,7 @@ class Historical(QWidget):
         if not grid:
             self.window.statusBar().showMessage('No recorded starting grid is available for this event.');return
         stage='grid' if all(e['grid'] is not None or e.get('grid_status')=='pit_lane' for e in grid) else 'roster'
-        try:request=validate_request({'date':r[3],'stage':stage,'entries':grid})
+        try:request=validate_request({'event_id':rid,'date':r[3],'stage':stage,'entries':grid})
         except ValueError as e:
             self.window.statusBar().showMessage('This recorded grid cannot be used for a forecast: '+str(e));return
         self.window.predictions.set_request(request);self.window.open_page('Prediction Centre')

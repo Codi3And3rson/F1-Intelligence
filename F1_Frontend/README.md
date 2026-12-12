@@ -22,6 +22,34 @@ In Historical Explorer, select a race with a recorded grid and choose **Create f
 
 Settings: startup registration (opt-in HKCU Run, Windows), Home/Blank/Previous session, reopen saved project and tabs, tray/close behavior, single-instance lock (next launch; second instance rejected rather than forwarding), project directory/format, recent history, confirmations for forecasts, unsaved changes warning, autosave snapshot (not overwrite), .f1project Open With registration (Windows user chooses default), dark/light/system/custom palettes, accent, fonts, scaling, density, toolbar icon size and native/text-only style, fade animation, window opacity, theme import/export. Custom title bars and background blur/effects are deferred and disabled. Scaling applies font and heading sizing, not full native DPI geometry. Native multi-monitor docking relies on Qt. Project format is JSON under .f1project or .json; reports export as JSON. Projects and recovery snapshots embed the latest completed forecast and backtest, including complete probabilities and provenance. Reopening a project restores those reports without rerunning the engine, even in a different profile. Previous session also restores reports completed since the last project save while preserving closed tabs. Reports newer than the saved project remain marked as unsaved until saved into that project. Home/Blank startup and disabled session restoration do not load session reports. Explicitly opening a project uses its own reports. Choosing Discard on exit does not restore discarded reports on the next launch; manual autosave recovery remains available. Invalid saved reports are skipped with an Activity log explanation, while valid reports remain usable. Autosave keeps one recovery snapshot per profile; use File > Recover autosave. Settings/session files are in Qt AppLocalDataLocation (or `--state-dir` override), not in acquisition folders. Multi-instance mode shares profile files unless separate `--state-dir` is supplied. Registry changes occur only on explicit apply/registration. Remove startup via settings before moving installation; choose file defaults in Windows.
 
+## Compare a saved forecast with local results
+
+Open a project and choose **Prediction Centre > Comparison**. If the request
+editor is open, choose **View report** first. The tab reads the completed
+report, independent of draft edits. It uses loaded Historical Explorer data
+or opens the matching SQLite cache read-only under the configured engine
+directory. **Load local history** refreshes the historical data. Comparing
+and reopening projects never run a prediction.
+
+Historical Explorer carries the event ID from the selected race into new
+requests. Changing the draft date clears this ID. Actual results stay out of
+requests, projects' draft fields and exported forecast reports. For older
+reports without an ID, the tab requires a matching saved database SHA-256
+and exactly one race on the saved date. It labels this fallback. Explicit
+event IDs must match the local date and never fall back to another race.
+
+The comparison joins by event and driver IDs and checks constructors and
+the complete field. Missing results, conflicting identities, duplicates or
+invalid display order replace the score with an explanation. Mean absolute
+error uses the unrounded expected finish and F1DB display order across all
+entrants, including DNS and DNF. The Result column retains the source status.
+The initial order follows expected finish. Click column headers to sort.
+
+For the two read-only project tests set F1_TEST_REPLAYS to the directory
+containing 2026 Abu Dhabi GP and 2025 British GP and F1_TEST_ENGINE to the
+existing engine directory with its populated cache. Run
+`python -m pytest tests/test_comparison.py` with the frontend interpreter.
+
 ## Verification and limitations
 
 Windows verification on 2026-12-10 passed 173 frontend tests with no skips, including historical pagination, portable project/session report restoration, Qt workspaces, asynchronous task failure/cancellation/restart, session recovery, report validation, and real-data CLI and QProcess integration. The actual archive contains 275 modern races and 1,172 historical races; the integration checks use a 22-entrant forecast and 24-race 2025 backtest at 512 samples. Desktop forecast results match a standalone engine invocation exactly, and exported JSON matches the original report. Native Windows launch, restored forecast/backtest display, and navigation to the last page of 27,797 historical result rows were exercised in an isolated temporary profile. The sibling engine passes 25 tests and now rejects noncanonical cutoff dates and incomplete grid-stage requests. See `verification/` for evidence.
