@@ -55,13 +55,17 @@ def test_request_roundtrip_and_roster_toggle_preserve_assignments(window):
     assert window.predictions.request()==req
     window.predictions.entries.item(2,2).setText('PL')
     assert window.predictions.request()==req
-    window.predictions.stage.setCurrentText('roster')
+    stage=window.predictions.stage
+    stage.setCurrentIndex(stage.findData('roster'))
     assert window.predictions.request()=={**req,'stage':'roster'}
-    window.predictions.stage.setCurrentText('grid')
+    stage.setCurrentIndex(stage.findData('grid'))
     assert window.predictions.request()==req
     window.predictions.entries.item(2,2).setText('Unknown')
     with pytest.raises(ValueError,match='unknown'):window.predictions.request()
-    window.predictions.stage.setCurrentText('roster')
+    assert not window.predictions.run_button.isEnabled()
+    assert 'unknown positions' in window.predictions.request_feedback.text()
+    stage.setCurrentIndex(stage.findData('roster'))
+    assert window.predictions.run_button.isEnabled()
     assert window.predictions.request()['entries'][2]=={'driver':'pit','team':'team','grid':None}
 
 

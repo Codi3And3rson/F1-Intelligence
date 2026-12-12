@@ -2,7 +2,7 @@ import json,sys,uuid,base64,time,shutil
 from pathlib import Path
 from PySide6.QtCore import Qt,QProcess,QTimer,QByteArray,QPropertyAnimation
 from PySide6.QtGui import QAction,QKeySequence,QIcon
-from PySide6.QtWidgets import (QMainWindow,QWidget,QTabWidget,QDockWidget,QListWidget,QPlainTextEdit,QMessageBox,QFileDialog,QApplication,QSystemTrayIcon,QMenu,QStyle,QLabel,QGraphicsOpacityEffect,QVBoxLayout)
+from PySide6.QtWidgets import (QMainWindow,QWidget,QTabWidget,QDockWidget,QListWidget,QListWidgetItem,QPlainTextEdit,QMessageBox,QFileDialog,QApplication,QSystemTrayIcon,QMenu,QStyle,QLabel,QGraphicsOpacityEffect,QVBoxLayout)
 from app.core.state import PAGES,ROOT,read_json,atomic_json,project_payload,validate_project,validate_request,add_recent
 from app.services.engine import Engine,parse_report
 from app.services.report_store import snapshot_reports,restore_reports
@@ -17,9 +17,33 @@ class MainWindow(QMainWindow):
         super().__init__();self.settings=settings;self.state_dir=Path(state_dir);self.engine=Engine(settings);self.dirty=False;self.discarding_changes=False;self.session_unsaved_reports=False;self.loading=True;self.project=None;self.recent=[];self.reports={};self.report_restore_errors=[];self.process=None;self.job=None;self.cancelled=False;self.closing=False;self.animation=None
         self.setWindowTitle('F1 Intelligence');self.resize(1450,900);self.setMinimumSize(880,570);self.setDockNestingEnabled(True)
         self.tabs=QTabWidget();self.tabs.setTabsClosable(True);self.tabs.setMovable(True);self.tabs.tabCloseRequested.connect(self.close_tab);self.tabs.currentChanged.connect(self.tab_changed);self.setCentralWidget(self.tabs)
-        self.navigation=QListWidget();self.navigation.addItems(PAGES);self.navigation.itemActivated.connect(lambda i:self.open_page(i.text()));self.navigation.itemClicked.connect(lambda i:self.open_page(i.text()));self.dock('Workspace navigation',self.navigation,Qt.DockWidgetArea.LeftDockWidgetArea,'navigation')
+        self.navigation=QListWidget()
+        self.navigation_items={}
+        groups={
+            'Forecast and research':('Command Centre','Historical Explorer','Prediction Centre','Mathematical Laboratory'),
+            'Reference':('Driver Intelligence','Constructor Intelligence','Circuit Intelligence','Data Registry'),
+            'Planned workspaces':('Telemetry Workstation','Race Strategy Simulator','Environmental Analysis'),
+            'Preferences':('System Configuration',),
+        }
+        for group,names in groups.items():
+            heading=QListWidgetItem(group,self.navigation)
+            heading.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            font=heading.font()
+            font.setBold(True)
+            heading.setFont(font)
+            for name in names:
+                self.navigation_items[name]=QListWidgetItem(name,self.navigation)
+        self.navigation.itemActivated.connect(lambda i:self.open_page(i.text()))
+        self.navigation.itemClicked.connect(lambda i:self.open_page(i.text()))
+        self.dock('Workspace navigation',self.navigation,Qt.DockWidgetArea.LeftDockWidgetArea,'navigation')
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.document().setMaximumBlockCount(1000);self.log_dock=self.dock('Activity and task log',self.log,Qt.DockWidgetArea.BottomDockWidgetArea,'activity')
         task=QWidget();tl=QVBoxLayout(task);self.task_label=label('Idle');tl.addWidget(self.task_label);tl.addWidget(button('Cancel running task',self.cancel_task));tl.addStretch();self.task_dock=self.dock('Task manager',task,Qt.DockWidgetArea.RightDockWidgetArea,'tasks')
+        self.active_task=label('')
+        self.active_task_cancel=button('Cancel',self.cancel_task)
+        self.statusBar().addPermanentWidget(self.active_task)
+        self.statusBar().addPermanentWidget(self.active_task_cancel)
+        self.active_task.hide()
+        self.active_task_cancel.hide()
         self.overview=Overview(self);self.predictions=Predictions(self);self.lab=Laboratory(self);self.registry=Registry(self);self.settings_page=SettingsPage(self)
         self.pages={'Command Centre':self.overview,'Prediction Centre':self.predictions,'Mathematical Laboratory':self.lab,'Data Registry':self.registry,'System Configuration':self.settings_page}
         for p in ('Driver Intelligence','Constructor Intelligence','Circuit Intelligence','Historical Explorer'):self.pages[p]=Historical(self,p)
@@ -28,7 +52,7 @@ class MainWindow(QMainWindow):
         self.pages['Environmental Analysis']=Future('Environmental Analysis','Prepared workspace for measured weather, reanalysis and forecast comparisons.',['Timestamped weather adapter','Source-type distinctions and historical availability','Validated environmental prediction features'])
         self.make_menus();self.tray=QSystemTrayIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon),self);self.tray.setToolTip('F1 Intelligence');menu=QMenu(self);menu.addAction('Restore',self.restore_window);menu.addAction('Exit',self.exit_app);self.tray.setContextMenu(menu);self.tray.activated.connect(lambda reason:self.restore_window() if reason==QSystemTrayIcon.ActivationReason.DoubleClick else None)
         self.autosave=QTimer(self);self.autosave.timeout.connect(self.save_recovery);self.clock=QTimer(self);self.clock.timeout.connect(self.update_task);self.clock.start(1000);self.apply_settings(settings,initial=True)
-        self.resizeDocks([self.log_dock],[110],Qt.Orientation.Vertical)
+        self.reset_docks()
         self.load_session(initial_project);self.loading=False;self.dirty=False
         if self.session_unsaved_reports:self.mark_dirty()
         self.statusBar().showMessage(self.restoration_status('Ready · offline'))
@@ -48,7 +72,12 @@ class MainWindow(QMainWindow):
         pred=mb.addMenu('&Prediction');run=self.act(pred,'Run forecast',lambda:self.start_task('forecast'),'Ctrl+R',QStyle.StandardPixmap.SP_MediaPlay);self.act(pred,'Export forecast',lambda:self.export_report('forecast'));tools=mb.addMenu('&Tools');inspect=self.act(tools,'Inspect database',lambda:self.start_task('inspect'),None,QStyle.StandardPixmap.SP_BrowserReload);self.act(tools,'Run backtest',lambda:self.start_task('backtest'));self.act(tools,'Cancel active task',self.cancel_task);self.act(tools,'Data Registry',lambda:self.open_page('Data Registry'));window=mb.addMenu('&Window');self.act(window,'Next tab',lambda:self.tabs.setCurrentIndex((self.tabs.currentIndex()+1)%max(1,self.tabs.count())),'Ctrl+Tab');self.act(window,'Close current tab',lambda:self.close_tab(self.tabs.currentIndex()),'Ctrl+W');self.act(window,'Restore window',self.restore_window);help=mb.addMenu('&Help');self.act(help,'About',lambda:QMessageBox.information(self,'F1 Intelligence','Frontend v0.1.0 · Standalone engine adapter\nResearch prototype; not a calibrated prediction product.\nHistorical source: F1DB, CC BY 4.0.'))
         self.toolbar=self.addToolBar('Main toolbar');self.toolbar.setObjectName('main-toolbar');self.toolbar.addActions([new,op,save,inspect,run]);self.toolbar.addAction('Settings',lambda:self.open_page('System Configuration'))
     def reset_docks(self):
-        for d,area in [(self.findChild(QDockWidget,'navigation'),Qt.DockWidgetArea.LeftDockWidgetArea),(self.log_dock,Qt.DockWidgetArea.BottomDockWidgetArea),(self.task_dock,Qt.DockWidgetArea.RightDockWidgetArea)]:d.setFloating(False);self.addDockWidget(area,d);d.show()
+        navigation=self.findChild(QDockWidget,'navigation')
+        for dock,area in [(navigation,Qt.DockWidgetArea.LeftDockWidgetArea),(self.log_dock,Qt.DockWidgetArea.BottomDockWidgetArea),(self.task_dock,Qt.DockWidgetArea.RightDockWidgetArea)]:
+            dock.setFloating(False)
+            self.addDockWidget(area,dock)
+            dock.setVisible(dock is navigation)
+        self.resizeDocks([navigation],[210],Qt.Orientation.Horizontal)
     def open_page(self,name):
         if name not in self.pages:return
         p=self.pages[name];i=self.tabs.indexOf(p)
@@ -59,7 +88,7 @@ class MainWindow(QMainWindow):
             p=self.tabs.widget(i);self.tabs.removeTab(i);p.hide();p.setParent(self)
     def tab_changed(self,i):
         if i<0:return
-        name=self.tabs.tabText(i);self.navigation.setCurrentRow(PAGES.index(name))
+        name=self.tabs.tabText(i);self.navigation.setCurrentItem(self.navigation_items[name])
         if self.settings['animations'] and not self.loading:
             if self.animation is not None:self.animation.stop()
             p=self.tabs.widget(i);effect=QGraphicsOpacityEffect(p);p.setGraphicsEffect(effect);a=QPropertyAnimation(effect,b'opacity',self);a.setDuration(150);a.setStartValue(.65);a.setEndValue(1.);a.start();self.animation=a
@@ -190,7 +219,7 @@ class MainWindow(QMainWindow):
                 # For an unnamed/missing project, recover only a verified forecast
                 # request, never arbitrary draft data from report metadata.
                 if self.project is None and 'forecast' in self.reports:
-                    try:self.predictions.set_request(validate_request(read_json(self.reports['forecast']).get('request')))
+                    try:self.predictions.set_request(validate_request(read_json(self.reports['forecast']).get('request')),show_editor=False)
                     except (ValueError,TypeError,KeyError) as e:self.log.appendPlainText('Saved forecast request not restored: '+str(e))
             tabs=d.get('tabs')
             if isinstance(tabs,list):
@@ -216,10 +245,12 @@ class MainWindow(QMainWindow):
     def start_task(self,kind):
         if self.process is not None:self.statusBar().showMessage('Another engine task is running.');return
         try:
+            if kind=='forecast':
+                request=self.predictions.request()
+                if self.settings['confirmations'] and QMessageBox.question(self,'Run forecast','Confirm the entrant roster and cutoff are appropriate for the intended forecast?')!=QMessageBox.StandardButton.Yes:return
             run=self.state_dir/'runs'/uuid.uuid4().hex;run.mkdir(parents=True);out=run/'report.json';req=None;years=None;stage='grid'
             if kind=='forecast':
-                if self.settings['confirmations'] and QMessageBox.question(self,'Run forecast','Confirm the entrant roster and cutoff are appropriate for the intended forecast?')!=QMessageBox.StandardButton.Yes:return
-                req=run/'request.json';atomic_json(req,self.predictions.request())
+                req=run/'request.json';atomic_json(req,request)
             if kind=='backtest':years=(self.lab.start.value(),self.lab.end.value());stage=self.lab.stage.currentText()
             exe,args,cwd=self.engine.command(kind,out,req,years,stage)
         except Exception as e:QMessageBox.warning(self,'Engine request',str(e));return
@@ -229,9 +260,15 @@ class MainWindow(QMainWindow):
     def process_error(self,error,process=None):
         if self.process is not None and (process is None or process is self.process) and error==QProcess.ProcessError.FailedToStart:self.log.appendPlainText(self.process.errorString());self.finish_task(-1,QProcess.ExitStatus.CrashExit,self.process)
     def update_task(self):
-        if self.job and self.process:
+        busy=self.job is not None and self.process is not None
+        if busy:
             kind,_,_,start=self.job;self.task_label.setText(f'{kind}\nElapsed {time.monotonic()-start:.1f} s\nPID {self.process.processId()}\nProgress not exposed by engine')
+            name={'forecast':'Running forecast','history':'Loading history','inspect':'Inspecting database','backtest':'Running backtest'}[kind]
+            self.active_task.setText(f'{name} · {time.monotonic()-start:.0f} s')
         else:self.task_label.setText('Idle')
+        self.active_task.setVisible(busy)
+        self.active_task_cancel.setVisible(busy)
+        self.predictions.sync_run_button()
     def cancel_task(self):
         if self.process:self.cancelled=True;self.process.kill();self.log.appendPlainText('Cancellation requested')
     def finish_task(self,code,exit_status,process=None):

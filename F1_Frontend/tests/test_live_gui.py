@@ -55,13 +55,19 @@ def test_real_desktop_workflow(qtbot, tmp_path, monkeypatch):
     assert nomination['published_at_utc'] in history.event_details.tyre_details.toPlainText()
     assert history.event_details.session_table.rowCount() > 0
     assert history.event_details.availability_table.rowCount() == len(metadata['availability'])
-    history.use_grid()
+    assert history.create_forecast.isEnabled()
+    history.create_forecast.click()
     request = w.predictions.request()
     run('forecast')
     report = parse_report(read_json(w.reports['forecast']), 'forecast')
     assert report['training_through'] < request['date']
     assert w.predictions.distribution.rowCount() == len(request['entries'])
     assert w.predictions.distribution.columnCount() == len(request['entries'])
+    assert w.predictions.editor.isHidden()
+    assert w.predictions.report_tabs.currentIndex() == 0
+    assert w.predictions.chart_rows.count() == len(request['entries']) + 1
+    w.predictions.raw_button.click()
+    assert json.loads(w.predictions.raw_source.toPlainText()) == report['source']
 
     # The desktop must display the same deterministic output as the standalone CLI.
     standalone = tmp_path / 'standalone.json'
