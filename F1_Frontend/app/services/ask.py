@@ -64,6 +64,8 @@ def decode(raw):
 
 
 def authorize(question, season, opted, ask):
+    if ask is None:  # Local buttons still require deterministic event and consent checks.
+        return
     expected = dict(action='quick_estimate') if opted else dict(action='resolve_event', year=season)
     prompt = question if opted else f'{question}\nSeason {season}'
     obj = decode(ask(ROUTE, prompt))
@@ -96,6 +98,8 @@ def leaders(rows, metric):
 
 def explain(ask, context, choices):
     # Only app-authored, result-specific sentences can reach the transcript.
+    if ask is None:
+        return choices['a']
     prompt = 'Choose the most useful explanation. Return only {"choice":"a"} or {"choice":"b"}.'
     try:
         obj = decode(ask(prompt, context + '\n' + json.dumps(choices)))
@@ -191,6 +195,7 @@ def answer(question, prior, root, folder, ask=chat):
     lines = [title, 'No eligible saved forecast.']
     if missing:
         lines.append('Missing verified inputs: ' + missing_text + '.')
+    lines.append('Quick Estimate assumes all announced season drivers race. Recent form only, without grid, qualifying, practice, weather or tyres. If the lineup is incomplete, only a ranking is available.')
     state['offer'] = True
     lines.append(f"Choose “Estimate {event['name']}” for a recent-form {metric} estimate.")
     return dict(text='\n'.join(lines), state=state)
@@ -206,7 +211,8 @@ if __name__ == '__main__':
             from app.services.local_server import wait_for_model
             if not wait_for_model():
                 raise Unavailable('Local model unavailable. Check the model and Vulkan server in local.json.')
-        reply = answer(request['question'], request['prior'], Path(request['root']), Path(os.environ['F1_ASK_EVIDENCE']))
+        reply = answer(request['question'], request['prior'], Path(request['root']), Path(os.environ['F1_ASK_EVIDENCE']),
+                       ask=None if request.get('offline') else chat)
     except Unavailable as exc:
         reply = dict(error=str(exc))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

@@ -51,20 +51,51 @@ class MainWindow(QMainWindow):
         self.pages['Telemetry Workstation']=Future('Telemetry Workstation','Prepared workspace for synchronized speed, throttle, braking, gear and lap comparisons.',['Session-level telemetry adapter','Distance alignment and channel metadata','Verified sample rates and permissions'])
         self.pages['Race Strategy Simulator']=Future('Race Strategy Simulator','Prepared workspace for tyre stints, pit windows and scenario comparison.',['Tyre degradation model','Physical lap and race simulation','Safety-car and strategy validation'])
         self.pages['Environmental Analysis']=Future('Environmental Analysis','Prepared workspace for measured weather, reanalysis and forecast comparisons.',['Timestamped weather adapter','Source-type distinctions and historical availability','Validated environmental prediction features'])
+        self.home = None
         self.ask_panel = None
         if os.getenv('F1_ASK_ENABLED') == '1':
             from app.components.ask import AskPanel
             self.ask_panel = AskPanel(self)
-            ask_dock = self.dock('Ask F1 Intelligence', self.ask_panel, Qt.DockWidgetArea.RightDockWidgetArea, 'ask-f1')
-            if 'F1_ASK_SERVER' in os.environ:
-                ask_dock.hide()
-                ask_dock.toggleViewAction().setShortcut('Ctrl+Shift+A')
+            self.ask_panel.hide()
         self.make_menus();self.tray=QSystemTrayIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon),self);self.tray.setToolTip('F1 Intelligence');menu=QMenu(self);menu.addAction('Restore',self.restore_window);menu.addAction('Exit',self.exit_app);self.tray.setContextMenu(menu);self.tray.activated.connect(lambda reason:self.restore_window() if reason==QSystemTrayIcon.ActivationReason.DoubleClick else None)
         self.autosave=QTimer(self);self.autosave.timeout.connect(self.save_recovery);self.clock=QTimer(self);self.clock.timeout.connect(self.update_task);self.clock.start(1000);self.apply_settings(settings,initial=True)
+        action = self.toolbar.addAction('Ask F1', self.show_home)
+        action.setShortcut('Ctrl+Shift+A')
+        self.addAction(action)
         self.reset_docks()
         self.load_session(initial_project);self.loading=False;self.dirty=False
         if self.session_unsaved_reports:self.mark_dirty()
         self.statusBar().showMessage(self.restoration_status('Ready · offline'))
+    def show_home(self):
+        from app.components.home import Home
+        from PySide6.QtWidgets import QStackedWidget
+        if self.home is None:
+            self.stack = QStackedWidget()
+            self.stack.addWidget(self.takeCentralWidget())
+            self.setCentralWidget(self.stack)
+            self.home = Home(self)
+            self.stack.addWidget(self.home)
+
+        if self.stack.currentWidget() is self.home:
+            return
+        self.home.restore_comparison()
+        self.advanced_layout = self.saveState(1)
+        for dock in self.findChildren(QDockWidget):
+            dock.hide()
+        self.menuBar().hide()
+        self.toolbar.hide()
+        self.statusBar().hide()
+        self.stack.setCurrentWidget(self.home)
+        self.home.question.setFocus()
+
+    def show_advanced(self):
+        self.stack.setCurrentWidget(self.tabs)
+        self.menuBar().show()
+        self.statusBar().show()
+        self.restoreState(self.advanced_layout, 1)
+        self.toolbar.show()
+        self.tabs.setFocus()
+
     def dock(self,title,widget,area,name):
         d=QDockWidget(title,self);d.setObjectName(name);d.setWidget(widget);d.setAllowedAreas(Qt.DockWidgetArea.AllDockWidgetAreas);self.addDockWidget(area,d);return d
     def act(self,menu,title,fn,key=None,icon=None):
@@ -201,7 +232,7 @@ class MainWindow(QMainWindow):
             except Exception as e:QMessageBox.warning(self,'Recovery',str(e))
     def save_session(self):
         try:
-            session={'geometry':bytes(self.saveGeometry().toBase64()).decode(),'layout':bytes(self.saveState(1).toBase64()).decode(),'project':str(self.project) if self.project else None,'tabs':[self.tabs.tabText(i) for i in range(self.tabs.count())],'active':self.tabs.tabText(self.tabs.currentIndex()),'recent':self.recent}
+            session={'geometry':bytes(self.saveGeometry().toBase64()).decode(),'layout':bytes((self.advanced_layout if self.home and self.stack.currentWidget() is self.home else self.saveState(1)).toBase64()).decode(),'project':str(self.project) if self.project else None,'tabs':[self.tabs.tabText(i) for i in range(self.tabs.count())],'active':self.tabs.tabText(self.tabs.currentIndex()),'recent':self.recent}
             if not self.discarding_changes:session['reports']=snapshot_reports(self.reports)
             atomic_json(self.state_dir/'session.json',session)
         except Exception as e:self.log.appendPlainText('Session save failed: '+str(e))

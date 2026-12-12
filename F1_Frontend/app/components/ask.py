@@ -4,7 +4,7 @@ import os
 
 from app.services.local_server import LocalServer
 
-from PySide6.QtCore import QProcess, QTimer
+from PySide6.QtCore import QProcess, QTimer, Signal
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QPlainTextEdit, QLineEdit, QPushButton, QHBoxLayout, QLabel
 
 from app.services.ask_context import OPT_IN, intent, plan
@@ -12,6 +12,9 @@ from app.core.state import ROOT, atomic_json
 
 
 class AskPanel(QWidget):
+    completed = Signal(str)
+    home_mode = False
+
     def __init__(self, window):
         super().__init__(window)
         self.host = window
@@ -85,11 +88,12 @@ class AskPanel(QWidget):
         engine = self.host.engine
         try:
             exe = engine.interpreter()
-            if 'F1_ASK_SERVER' in os.environ and not (
+            if os.getenv('F1_ASK_SERVER') and not (
                     plan(text, prior) == 'opener' and not selection['season']):
                 self.server.start()
         except OSError as exc:
             self.transcript.appendPlainText(str(exc))
+            self.completed.emit(str(exc))
             return
         self.transcript.appendPlainText('You · ' + text.strip())
         self.question.clear()
@@ -103,6 +107,7 @@ class AskPanel(QWidget):
         timeout.start(155000 if 'F1_ASK_SERVER' in os.environ else 110000)
         process.start(exe, ['-I', '-B', str(ROOT / 'app/services/ask.py')])
         process.write(json.dumps(dict(question=text, prior=prior, engine=str(engine.root),
+                                      offline=self.home_mode and not os.getenv('F1_ASK_PORT'),
                                       root=engine.settings['data_root'])).encode())
         process.closeWriteChannel()
 
@@ -121,25 +126,30 @@ class AskPanel(QWidget):
     def finish(self, code):
         worker, self.worker = self.worker, None
         worker.deleteLater()
+        message = 'Ask worker failed or timed out. Check the engine environment.'
         try:
             if code:
                 raise ValueError
             reply = json.loads(bytes(worker.readAllStandardOutput()))
             if 'error' in reply:
+                message = reply['error']
                 self.transcript.appendPlainText(reply['error'] + '\n')
                 return
+            message = reply['text']
             self.state = reply['state']
             self.transcript.appendPlainText(reply['text'] + '\n')
             if reply.get('store'):
                 path = self.host.state_dir / 'quick-estimates' / (uuid.uuid4().hex + '.json')
                 atomic_json(path, self.state['estimate'])
         except OSError:
-            self.transcript.appendPlainText('Could not save this estimate locally.')
+            message += '\nCould not save this estimate locally.'
+            self.transcript.appendPlainText(message)
         except (ValueError, KeyError):
             self.transcript.appendPlainText('Ask worker failed or timed out. Check the engine environment.')
         finally:
             self.set_busy(False)
             self.question.setFocus()
+            self.completed.emit(message)
 
     def stop(self):
         if self.worker:

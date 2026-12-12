@@ -64,23 +64,30 @@ Use the existing Python environments and shared verified engine cache. Prepare a
 
 Run `./install.ps1 -Configuration <file> -Preview` from this directory to list files and sizes. Omit `-Preview` to install tracked runtime sources from the current checkout under LocalAppData/Programs and create the F1 Intelligence desktop shortcut. Existing installs and shortcuts are refused. Keep the shared environments and data available. The installation uses its own local.json and creates settings only on first launch.
 
-Choose **View > Ask F1 Intelligence** (Ctrl+Shift+A). The desktop launcher leaves Qwen off until needed and stops its server on exit. Try “Who wins the opener, then find out who’s most likely to podium in round two?” Supply the year if prompted. After the first result, choose **Next** to check round two. Each missing forecast needs its own estimate approval. A new season clears the previous race and queued action.
+### Ask F1 home
 
-## Optional Ask F1 Intelligence in a source checkout
+Normal launch opens Ask F1. Explicit project launches open the workspace. **Open Advanced Workspace** keeps the editor, reports, history, driver cards, Seat Change Timeline and other pages in this window. Return with the **Ask F1** toolbar button or Ctrl+Shift+A. Ctrl+Shift+N creates a chat, Ctrl+L focuses the question, Enter sends and Esc closes the evidence drawer. The profile stores up to 25 conversations in `local-chats.json`. Starter buttons fill an editable question.
 
-The dock is disabled by default. Start a local llama.cpp server on IPv4 loopback only, verify its loaded model, then launch the frontend with these process environment variables set.
+**Try a demo** checks a Silverstone claim against the verified F1DB v2026.23.0 cache. Open Grid or Race to read the underlying rows. Choose **How close was our prediction?** to load a retrospective roster replay and **Compare with actual** to inspect the same race in Prediction Centre. The comparison is temporary and does not replace project data. The demo does not run a forecast or require Qwen.
 
-- Set `F1_ASK_ENABLED` to `1` to enable the dock. Use View to reopen it if hidden.
+Set `F1_ENGINE_CACHE` to the existing engine cache or use the configured engine's cache directory. Set Project location to the directory containing the race replay folders. The lookup requires one matching roster-only forecast JSON ending in `forecast.json` inside a direct event subdirectory. It validates source, date, stage, roster and probability distributions and checks the file digest again at comparison time. Set the driver form path to the 2026 Seat Timeline export for FP1 notices and team recaps. Questions use explicit years and circuit names, GP identifiers or rounds. Try “Who won Silverstone in 2025?”, “What about qualifying?” or “Did Hirakawa race at Las Vegas in 2026?” Missing session rows alone never establish a negative claim.
+
+The existing forecast worker handles upcoming races. The desktop launcher leaves Qwen off until needed and stops its server on exit. Try “Who wins the opener, then find out who’s most likely to podium in round two?” Supply the year if prompted. After the first result, choose **Next** to check round two. Each missing forecast needs its own estimate approval. A new season clears the previous race and queued action.
+
+## Optional local model in a source checkout
+
+With the model off, supported lookups and estimate confirmations use the local data adapters. To enable Qwen, start a local llama.cpp server on IPv4 loopback only and verify its loaded model.
+
 - Set `F1_ASK_PORT` to the local server's port. The client accepts only a port, uses no proxy and follows no redirects.
 - Set `F1_ASK_EVIDENCE` to the local prospective evidence directory containing `Dot-Source-Intake`, the public-source research note and `log`. Configure the usual data root and standalone engine Python in System Configuration. Use a separate `--state-dir` for the prototype.
 
-Ask “Who wins the first race of the 2027 season?” The panel tracks the season, active race and metric separately from the transcript for this session. It resolves race names and rounds from the verified calendar, checks the reviewed event mapping and reads the first eligible saved pre-weekend engine forecast by completion time. It ignores projects, scored replays, excluded records and other stages. Without a match, click the race-specific button (for example, **Estimate Bahrain**) or type “Use what we have now.” The worker rechecks the pending event before calculating.
+Ask “Who wins the first race of the 2027 season?” The panel tracks the season, active race and metric separately from the transcript for this session. It resolves race names and rounds from the verified calendar, checks the reviewed event mapping and reads the first eligible saved pre-weekend engine forecast by completion time. It ignores projects, scored replays, excluded records and other stages. Without a match, click the race-specific button (for example, **Quick Estimate · Bahrain**) or type “Use what we have now.” The worker rechecks the pending event before calculating.
 
 Ask “What about the podium?” to see the highest chances of finishing in the top three. The panel reuses the current estimate and sums each driver's probabilities for positions one through three. A winner-only report cannot answer a podium question. Ask “What about round two?” to carry the metric to a new race. Switching clears the old offer and estimate immediately. Unresolved switches leave the button disabled until you identify a race.
 
 Quick Estimates use the existing recent-form baseline, 8,192 samples, seed 42 plus the verified event ID (42 if unavailable), and verified F1DB history through the reviewed release before the race. The parser requires the local announcement's declared seat count, two drivers per team and unique matches to historical drivers. A missing or unmatched lineup yields a historical driver ranking only. The season field is an assumption. These exploratory estimates are uncalibrated.
 
-Qwen translates a single question and can select an explanation from app-supplied sentences. The worker validates the action, season and explicit consent. It never executes model text. The dock writes only separate `quick-estimates` JSON in the profile. These records have no scoring path. Chat history is in memory. In source mode the server is externally managed.
+Qwen translates a single question and can select an explanation from app-supplied sentences. The worker validates the action, season and explicit consent. It never executes model text. The worker writes separate `quick-estimates` JSON in the profile. These records have no scoring path. In source mode the server is externally managed.
 
 Run `python -m pytest tests/test_ask.py` for offline checks. The optional two-turn Qt integration uses a stub HTTP router and real evidence when `F1_TEST_ASK_EVIDENCE`, `F1_TEST_DATA`, `F1_TEST_ENGINE` and the usual `F1_TEST_PYTHON` are configured.
 
