@@ -193,9 +193,13 @@ class Home(QWidget):
         intro.setSpacing(20)
         intro.addStretch(3)
         intro.addWidget(Mark(), 0, Qt.AlignHCenter)
-        title = label('What do you want to know about F1?', 'heading')
+        title = label('Explore an F1 race', 'heading')
         title.setAlignment(Qt.AlignCenter)
         intro.addWidget(title)
+        sub = label('Look up starting grids and results, check a race claim, or compare a forecast with what actually happened.', 'muted')
+        sub.setAlignment(Qt.AlignCenter)
+        sub.setWordWrap(True)
+        intro.addWidget(sub)
         prompts = QHBoxLayout()
         self.starters = []
         for title, example in [('Explore history', 'Who won Silverstone in 2025?'),
@@ -233,7 +237,7 @@ class Home(QWidget):
         self.question.setMaxLength(300)
         self.question.setAccessibleName('Ask F1')
         self.question.setStyleSheet('QLineEdit:focus {border:none;}')
-        self.question.setPlaceholderText('Ask about a driver, a race or a prediction…')
+        self.question.setPlaceholderText('Ask about a race…')
         self.send = button('Send   ↑', lambda: self.submit(self.question.text()), 'action')
         self.question.returnPressed.connect(self.send.click)
         self.question.textChanged.connect(self.controls)
