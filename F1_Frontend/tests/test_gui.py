@@ -10,8 +10,8 @@ from app.core.state import normalize,PAGES
 def test_workspaces(qtbot,tmp_path):
     w=MainWindow(normalize({}),tmp_path);qtbot.addWidget(w)
     for name in PAGES:w.open_page(name);assert w.tabs.tabText(w.tabs.currentIndex())==name
-    assert w.tabs.count()==12
-    w.close_tab(0);assert w.tabs.count()==11;w.open_page(PAGES[0]);assert w.tabs.count()==12
+    assert w.tabs.count()==len(PAGES)
+    w.close_tab(0);assert w.tabs.count()==len(PAGES)-1;w.open_page(PAGES[0]);assert w.tabs.count()==len(PAGES)
     w.dirty=False
 
 def test_request_roundtrip(qtbot,tmp_path):

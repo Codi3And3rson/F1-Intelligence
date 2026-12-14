@@ -13,6 +13,8 @@
 - **Explore driver form:** Use the advanced workspace to see recent results, teammate comparisons, constructor changes and practice versus race appearances.
 - **Run or review forecasts:** Inspect winner and finishing-position distributions, reopen saved reports, and compare them with actual results. The app labels retrospective replays and assumption-based Quick Estimates separately.
 
+- **[Replay Lab](F1_Frontend/REPLAY_LAB.md):** Compare the engine with recent form or a grid-only baseline in Advanced Workspace. Lock a saved historical forecast before revealing the result, or score a completed season. A local benchmark is required.
+
 ![Silverstone claim check showing Norris starting third and winning, with the records open alongside it](docs/images/ask-f1-claim-check.png)
 
 [Read the Silverstone case study](docs/silverstone-case-study.md) · [Desktop guide](F1_Frontend/README.md) · [Engine CLI](F1_Prediction_Engine/README.md) · [Benchmark notes](F1_Prediction_Engine/BENCHMARK.md)

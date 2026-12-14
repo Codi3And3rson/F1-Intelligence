@@ -10,6 +10,7 @@ from app.services.windows import set_startup
 from app.components.widgets import label,button
 from app.workspaces.pages import Overview,Predictions,Historical,Laboratory,Registry,Future
 from app.workspaces.settings import SettingsPage
+from app.workspaces.replay_lab import ReplayLab
 from app.themes.style import apply_style
 
 class MainWindow(QMainWindow):
@@ -20,7 +21,7 @@ class MainWindow(QMainWindow):
         self.navigation=QListWidget()
         self.navigation_items={}
         groups={
-            'Forecast and research':('Command Centre','Historical Explorer','Prediction Centre','Mathematical Laboratory'),
+            'Forecast and research':('Command Centre','Historical Explorer','Prediction Centre','Replay Lab','Mathematical Laboratory'),
             'Reference':('Driver Intelligence','Constructor Intelligence','Circuit Intelligence','Data Registry'),
             'Planned workspaces':('Telemetry Workstation','Race Strategy Simulator','Environmental Analysis'),
             'Preferences':('System Configuration',),
@@ -47,6 +48,8 @@ class MainWindow(QMainWindow):
         self.overview=Overview(self);self.predictions=Predictions(self);self.lab=Laboratory(self);self.registry=Registry(self);self.settings_page=SettingsPage(self)
         self.pages={'Command Centre':self.overview,'Prediction Centre':self.predictions,'Mathematical Laboratory':self.lab,'Data Registry':self.registry,'System Configuration':self.settings_page}
         for p in ('Driver Intelligence','Constructor Intelligence','Circuit Intelligence','Historical Explorer'):self.pages[p]=Historical(self,p)
+        self.replay_lab=ReplayLab(self)
+        self.pages['Replay Lab']=self.replay_lab
         self.pages['Historical Explorer'].history_loaded.connect(self.predictions.comparison.set_history)
         self.pages['Telemetry Workstation']=Future('Telemetry Workstation','Prepared workspace for synchronized speed, throttle, braking, gear and lap comparisons.',['Session-level telemetry adapter','Distance alignment and channel metadata','Verified sample rates and permissions'])
         self.pages['Race Strategy Simulator']=Future('Race Strategy Simulator','Prepared workspace for tyre stints, pit windows and scenario comparison.',['Tyre degradation model','Physical lap and race simulation','Safety-car and strategy validation'])
@@ -109,6 +112,7 @@ class MainWindow(QMainWindow):
         for d in self.findChildren(QDockWidget):view.addAction(d.toggleViewAction())
         analysis=mb.addMenu('&Analysis');
         for p in PAGES[2:9]:self.act(analysis,p,lambda n=p:self.open_page(n))
+        self.act(analysis,'Replay Lab',lambda:self.open_page('Replay Lab'))
         pred=mb.addMenu('&Prediction');run=self.act(pred,'Run forecast',lambda:self.start_task('forecast'),'Ctrl+R',QStyle.StandardPixmap.SP_MediaPlay);self.act(pred,'Export forecast',lambda:self.export_report('forecast'));tools=mb.addMenu('&Tools');inspect=self.act(tools,'Inspect database',lambda:self.start_task('inspect'),None,QStyle.StandardPixmap.SP_BrowserReload);self.act(tools,'Run backtest',lambda:self.start_task('backtest'));self.act(tools,'Cancel active task',self.cancel_task);self.act(tools,'Data Registry',lambda:self.open_page('Data Registry'));window=mb.addMenu('&Window');self.act(window,'Next tab',lambda:self.tabs.setCurrentIndex((self.tabs.currentIndex()+1)%max(1,self.tabs.count())),'Ctrl+Tab');self.act(window,'Close current tab',lambda:self.close_tab(self.tabs.currentIndex()),'Ctrl+W');self.act(window,'Restore window',self.restore_window);help=mb.addMenu('&Help');self.act(help,'About',lambda:QMessageBox.information(self,'F1 Intelligence','Frontend v0.1.0 · Standalone engine adapter\nResearch prototype; not a calibrated prediction product.\nHistorical source: F1DB, CC BY 4.0.'))
         self.toolbar=self.addToolBar('Main toolbar');self.toolbar.setObjectName('main-toolbar');self.toolbar.addActions([new,op,save,inspect,run]);self.toolbar.addAction('Settings',lambda:self.open_page('System Configuration'))
     def reset_docks(self):
@@ -123,6 +127,7 @@ class MainWindow(QMainWindow):
         p=self.pages[name];i=self.tabs.indexOf(p)
         if i<0:i=self.tabs.addTab(p,name)
         self.tabs.setCurrentIndex(i)
+        if name=='Replay Lab':p.activate()
     def close_tab(self,i):
         if 0<=i<self.tabs.count():
             p=self.tabs.widget(i);self.tabs.removeTab(i);p.hide();p.setParent(self)

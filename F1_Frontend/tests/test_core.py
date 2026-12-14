@@ -5,7 +5,9 @@ from app.core.state import normalize,atomic_json,read_json,validate_request,proj
 from app.services.engine import Engine,parse_report
 
 def request():return {'date':'2026-01-01','stage':'grid','entries':[{'driver':str(i),'team':'team','grid':i} for i in range(1,4)]}
-def test_settings_defaults():assert len(PAGES)==12 and normalize({})['theme']=='Dark'
+def test_settings_defaults():
+    assert len(PAGES)==len(set(PAGES))==13 and 'Replay Lab' in PAGES
+    assert normalize({})['theme']=='Dark'
 def test_settings_invalid():
     s=normalize({'scale':900,'theme':'bad','samples':True,'accent':'red','native_title_bar':False});assert s['scale']==100 and s['theme']=='Dark' and s['samples']==8192 and s['native_title_bar']
 def test_palette_validation():assert normalize({'custom_palette':{'text':'bad'}})['custom_palette']['text']=='#E5ECF4'

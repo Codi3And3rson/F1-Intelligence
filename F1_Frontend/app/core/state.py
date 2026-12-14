@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import date
 import re
 
-PAGES = ('Command Centre','Prediction Centre','Driver Intelligence','Constructor Intelligence','Circuit Intelligence','Telemetry Workstation','Race Strategy Simulator','Environmental Analysis','Historical Explorer','Mathematical Laboratory','Data Registry','System Configuration')
+PAGES = ('Command Centre','Prediction Centre','Driver Intelligence','Constructor Intelligence','Circuit Intelligence','Telemetry Workstation','Race Strategy Simulator','Environmental Analysis','Historical Explorer','Mathematical Laboratory','Data Registry','System Configuration','Replay Lab')
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = dict(startup_windows=False,startup_behavior='Home',restore_session=True,tray=False,close_behavior='Exit',single_instance=True,project_location=str(ROOT.parent),default_format='F1 project',recent_limit=10,confirmations=True,autosave=True,autosave_interval=5,unsaved_warning=True,theme='Dark',accent='#F05258',scale=100,font_family='Segoe UI',font_size=10,density='Compact',icon_size=20,icon_style='Native',animations=False,transparency=False,opacity=95,background_effects='None',native_title_bar=True,custom_palette={'background':'#10151E','panel':'#192330','text':'#E5ECF4','border':'#344152'},data_root=str(ROOT.parent),engine_root=str(ROOT.parent/'F1_Prediction_Engine'),engine_python='',driver_form_path='',source_version='',samples=8192,seed=42)
 ENUMS={'startup_behavior':('Home','Blank workspace','Previous session'),'close_behavior':('Exit','Minimize'),'default_format':('F1 project','JSON'),'theme':('Dark','Light','System','Custom'),'density':('Compact','Comfortable','Spacious'),'icon_style':('Native','Text only'),'background_effects':('None',)}
