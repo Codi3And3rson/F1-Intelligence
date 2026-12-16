@@ -57,6 +57,9 @@ class ReplayLab(QWidget):
             self.stage.addItem(data.LABELS[key],key)
         self.stage.currentIndexChanged.connect(self.reset)
         bar.addWidget(self.stage)
+        self.fp1_compare = button('Compare FP1 with results…', self.compare_fp1)
+        self.fp1_compare.setObjectName('compareFP1')
+        bar.addWidget(self.fp1_compare)
         bar.addStretch()
         layout.addLayout(bar)
         self.source = label('No benchmark open.','muted')
@@ -129,6 +132,12 @@ class ReplayLab(QWidget):
         sbox.addWidget(label('The 95% list uses the model’s own odds; it is not a guarantee of 95% accuracy. Ties at the boundary are included. A lower log loss means the actual winners got better probabilities.','muted'))
 
         self.reset()
+
+    def compare_fp1(self):
+        from app.workspaces.fp1_comparison import FP1Comparison
+        dialog = FP1Comparison(self, self.host.settings)
+        dialog.open()
+        dialog.start()
 
     def activate(self):
         if self.activated_once:
