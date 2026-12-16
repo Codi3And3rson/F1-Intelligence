@@ -1,5 +1,6 @@
 """Local completed-race comparison. Never called by predict or backtest."""
 import argparse
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
 import math
@@ -11,7 +12,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from .cli import baseline, score, validate_history
-from .data import Entry, load_races, read_source, sha256
+from .data import Entry, validate_request, load_races, read_source, sha256
 from .model import RatingModel, ranking_distribution
 
 VERSION = 'v2026.23.0'
@@ -120,7 +121,73 @@ def summarize(matrix, actual):
                 rank=(matrix @ np.arange(1, len(actual)+1)).tolist())
 
 
-def replay(races, db):
+# Fixed on 220 pre-2026 knockout races. Each stage starts from recent form.
+GRID_WEIGHT = 0.17347366978379944
+PACE_WEIGHT = 0.123105353250312
+
+
+def qualifying_signal(entries, rows):
+    """Rows are GP qualifying only, keyed by driver and constructor."""
+    gaps = np.full((len(entries), 3), np.nan)
+    for i, e in enumerate(entries):
+        position, *times = rows.get((e.driver, e.team), (None, None, None, None))
+        if position is None:
+            continue
+        if type(position) is not int or not 1 <= position <= len(entries) or len(times) != 3:
+            raise ValueError('Invalid qualifying position or segments')
+        for j, ms in enumerate(times):
+            if ms is not None:
+                if type(ms) is not int or ms <= 0:
+                    raise ValueError('Invalid segment milliseconds')
+                gaps[i, j] = ms
+    count = np.isfinite(gaps).sum(axis=1)
+    if not (count > 0).any():
+        raise ValueError('No classified GP qualifying times')
+    signal = np.zeros(len(entries))
+    for col in gaps.T:
+        ok = np.isfinite(col)
+        if ok.any():
+            times = col[ok]
+            deficit = np.minimum(3., 100 * (times - times.min()) / times.min())
+            signal[ok] += np.median(deficit) - deficit
+    return signal / np.maximum(1, count), int((count > 0).sum())
+
+
+def distribution(model, entries, offsets, seed, *, qualifying=None, grid=None):
+    if grid is not None and qualifying is not None:
+        raise ValueError('Choose one stage')
+    values = np.array([model.recent.get(e.driver, 0.) for e in entries])
+    values = values - values.mean() + offsets
+    n = len(entries)
+    if qualifying is not None:
+        values += PACE_WEIGHT * (qualifying - qualifying.mean())
+    if grid is not None:
+        if [(e.driver, e.team) for e in grid] != [(e.driver, e.team) for e in entries]:
+            raise ValueError('Grid does not match roster')
+        slots = np.array([1 - 2*(e.grid-1)/(n-1) if e.grid else 0. for e in grid])
+        values += GRID_WEIGHT * (slots - slots.mean())
+    return ranking_distribution(values, np.zeros((n, n)), seed, SAMPLES, model.cfg.temperature)
+
+
+def gp_times(path):
+    rows = {}
+    db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)
+    try:
+        for rid, d, t, *times in db.execute("""
+            SELECT race_id, driver_id, constructor_id, position_number,
+                   qualifying_q1_millis, qualifying_q2_millis, qualifying_q3_millis
+            FROM race_data WHERE type='QUALIFYING_RESULT' AND race_id BETWEEN 1150 AND 1172
+        """):
+            field = rows.setdefault(rid, {})
+            if (d, t) in field:
+                raise ValueError('Duplicate qualifying row')
+            field[d, t] = times
+        return rows
+    finally:
+        db.close()
+
+
+def replay(races, db, qualifying=None):
     model = RatingModel()
     rows = []
     for race in validate_history(races):
@@ -135,7 +202,7 @@ def replay(races, db):
             entries = tuple(sorted((Entry(e.driver, e.team) for e in race.entries),
                                    key=lambda e: e.driver))
             seed = 42 + race.id
-            mean, cov = model.predict(entries, False)
+            mean, cov = deepcopy(model).predict(entries, False)
             engine = ranking_distribution(mean, cov, seed, SAMPLES, model.cfg.temperature)
             recent = baseline(entries, model, 'recent', seed, SAMPLES, False)
             row = dict(id=race.id, date=race.date, through=model.last_date,
@@ -146,16 +213,22 @@ def replay(races, db):
                 offsets = practice(db, race, entries, row)
             except (ValueError, TypeError, OverflowError, sqlite3.Error) as error:
                 row['fallback'] = str(error)
-                candidate = recent
-            else:
-                form = np.array([model.recent.get(e.driver, 0.) for e in entries])
-                candidate = ranking_distribution(form + offsets, np.zeros_like(cov), seed,
-                                                 SAMPLES, model.cfg.temperature)
+                offsets = np.zeros(len(entries))
+            candidate = distribution(model, entries, offsets, seed)
+            grid = tuple(sorted(race.entries, key=lambda e: e.driver))
+            validate_request(dict(date=race.date, stage='grid'), grid)
+            gm, gc = deepcopy(model).predict(grid, True)
+            matrices = dict(engine=engine, recent=recent, fp1=candidate,
+                            grid_engine=ranking_distribution(gm, gc, seed, SAMPLES, model.cfg.temperature),
+                            final_grid=distribution(model, entries, offsets, seed, grid=grid))
+            if qualifying is not None:
+                signal, row['timed'] = qualifying_signal(entries, qualifying[race.id])
+                matrices['pace'] = distribution(model, entries, offsets, seed, qualifying=signal)
             # Only now join the classification, then train for later races.
             places = {(d, t): rank for d, t, rank, *_ in race.results}
             actual = np.array([places[e.driver, e.team] for e in entries])
-            row.update(actual=actual.tolist(), engine=summarize(engine, actual-1),
-                       recent=summarize(recent, actual-1), fp1=summarize(candidate, actual-1))
+            row['actual'] = actual.tolist()
+            row.update({k: summarize(v, actual-1) for k, v in matrices.items()})
             rows.append(row)
         model.update(race)
     return rows
@@ -169,12 +242,12 @@ def history(root):
     if db.is_file():
         if sha256(db) != expected:
             raise ValueError('Local F1DB cache failed verification')
-        return load_races(db)
+        return load_races(db), gp_times(db)
     with TemporaryDirectory() as temp:
         db, info = read_source(root, temp, VERSION)
         if info['database_sha256'] != expected:
             raise ValueError('Unexpected F1DB revision')
-        return load_races(db)
+        return load_races(db), gp_times(db)
 
 
 def main():
@@ -182,7 +255,7 @@ def main():
     parser.add_argument('--data-root', type=Path, required=True)
     parser.add_argument('--practice', type=Path)
     args = parser.parse_args()
-    races = history(args.data_root)
+    races, qualifying = history(args.data_root)
     db = None
     if args.practice and args.practice.is_file():
         try:
@@ -190,7 +263,7 @@ def main():
         except sqlite3.Error:
             pass
     try:
-        rows = replay(races, db)
+        rows = replay(races, db, qualifying)
     finally:
         if db is not None:
             db.close()

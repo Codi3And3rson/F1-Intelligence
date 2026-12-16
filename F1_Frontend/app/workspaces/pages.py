@@ -29,6 +29,7 @@ class Predictions(QWidget):
         actions=QHBoxLayout()
         self.edit_button=button('Hide request',self.toggle_editor)
         actions.addWidget(self.edit_button)
+        actions.addWidget(button('Optional stages…', self.optional_stages))
         actions.addStretch()
         self.export_button=button('Export report',lambda:w.export_report('forecast'))
         self.export_button.setEnabled(False)
@@ -106,6 +107,10 @@ class Predictions(QWidget):
             signal.connect(self.request_changed)
         self.set_editor_visible(True)
         self.update_request_feedback()
+
+    def optional_stages(self):
+        from app.workspaces.stage_forecast import StageForecast
+        StageForecast(self, self.window.settings).open()
 
     def set_editor_visible(self,visible):
         self.editor.setVisible(visible)

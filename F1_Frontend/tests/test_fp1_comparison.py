@@ -48,3 +48,24 @@ def test_missing_archive(qtbot, tmp_path):
     assert view.scope.currentData() == 'all'
     assert 'No usable FP1' in view.status.text()
     assert view.scores.item(1, 2).text() == view.scores.item(2, 2).text()
+
+
+def test_stage_selection(qtbot, tmp_path):
+    from app.workspaces.stage_forecast import StageForecast
+    settings = normalize(dict(project_location=str(tmp_path)))
+    forecast = StageForecast(None, settings)
+    qtbot.addWidget(forecast)
+    assert not forecast.run.isEnabled() and not forecast.save.isEnabled()
+    view = FP1Comparison(None, settings)
+    qtbot.addWidget(view)
+    row = fixture_row(1150)
+    row.update(grid_engine=row['recent'], final_grid=row['fp1'], pace=row['recent'], timed=2)
+    view.show_rows([row])
+    for index, key in enumerate(('fp1', 'pace', 'final_grid'), 1):
+        forecast.mode.setCurrentIndex(index)
+        assert forecast.mode.currentData() == key and forecast.run.isEnabled()
+        view.stage.setCurrentIndex(index-1)
+        assert view.scores.item(2, 2).text() == str(row[key]['metrics']['winner_log_loss'])
+        view.scope.setCurrentIndex(view.scope.findData(1150))
+        assert view.details.rowCount() == 3
+    assert 'Final grid' in view.context.text()

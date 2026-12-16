@@ -1,6 +1,6 @@
 # Replay Lab
 
-Replay Lab is a retrospective analysis workspace inside **F1 Intelligence → Advanced workspace → Replay Lab**. The standard view reads a saved stage benchmark without running the prediction engine or changing the archive. The optional FP1 comparison runs locally on demand.
+Replay Lab is a retrospective analysis workspace inside **F1 Intelligence → Advanced workspace → Replay Lab**. The standard view reads a saved stage benchmark without running the prediction engine or changing the archive. The optional stage comparison runs locally on demand.
 
 This is a source feature; no archived probabilities, datasets, private profiles, or installer are bundled. Use the standard desktop setup, select **Advanced workspace → Replay Lab**, and open your local archived stage benchmark.
 
@@ -27,9 +27,9 @@ Open the generated JSON in Replay Lab. The local benchmark remains separate from
 
 With the project’s Python environment, run `python -B -m pytest -q tests/test_replay_lab.py` from F1_Frontend. Set `F1_TEST_DATA` to the local F1 data folder to run the real 2026 replay test. Windows screenshot and widget-flow verification is reproducible via `python -B -m tests.replay_lab_windows_smoke --data <F1 folder> --screenshots <output folder>` (or set PYTHONPATH to F1_Frontend and execute the script directly). It opens and closes a disposable desktop profile. It does not touch your regular app profile.
 
-## Optional FP1 comparison for 2026
+## Optional forecast stages for 2026
 
-Choose **Advanced workspace → Replay Lab → Compare FP1 with results…**.
+Choose **Advanced workspace → Replay Lab → Compare stages…**.
 This opens a separate retrospective view that shows actual results immediately.
 The archive review controls, Prediction Centre defaults and prospective entry
 requirements stay unchanged. No benchmark JSON is needed for this comparison.
@@ -51,8 +51,8 @@ is sent to a service or saved in projects. Keep private inputs and results
 outside Git.
 
 The worker fits prior races from 2014 in date order. It sorts actual entrants
-by driver ID, removes target grid information and scores the classification
-only after generating all three predictions. Each method uses 8192 draws
+by driver ID, restricts grid information to the final stage and scores the
+classification only after all predictions. Each method uses 8192 draws
 with seed 42 + race ID. The baseline is the existing recent-form EWMA.
 The optional method adds 0.15 times the median-centered, faster-positive
 pace score scaled by 1.4826 times median absolute deviation and clipped to
@@ -66,3 +66,9 @@ The two season views separate actual FP1 coverage from the fallback policy.
 This is an event-time diagnostic using retrospective lineups. It cannot
 establish when individual records first became available. It does not
 issue a live forecast or replace the separate 2027 eligibility workflow.
+
+Choose the stage above the race selector. The first two stages use the
+roster engine as the control. The final stage uses the grid engine. Pre-Q
+means the optional recent form plus FP1 forecast. All stages retain recent
+form if FP1 fails. Only the middle stage uses GP segment pace. Only the
+last stage uses grid slots. See [2027 setup](FORECAST_STAGES.md).

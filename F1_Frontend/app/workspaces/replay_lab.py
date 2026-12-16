@@ -57,7 +57,7 @@ class ReplayLab(QWidget):
             self.stage.addItem(data.LABELS[key],key)
         self.stage.currentIndexChanged.connect(self.reset)
         bar.addWidget(self.stage)
-        self.fp1_compare = button('Compare FP1 with results…', self.compare_fp1)
+        self.fp1_compare = button('Compare stages…', self.compare_fp1)
         self.fp1_compare.setObjectName('compareFP1')
         bar.addWidget(self.fp1_compare)
         bar.addStretch()
